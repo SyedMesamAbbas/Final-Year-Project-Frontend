@@ -1446,7 +1446,7 @@ const StudentFindTutor = ({ navigation, route }) => {
 
               {/* LEARNING MODE */}
 
-              <Text style={styles.fieldLabel}>
+              {/* <Text style={styles.fieldLabel}>
                 Learning Mode
               </Text>
 
@@ -1524,7 +1524,7 @@ const StudentFindTutor = ({ navigation, route }) => {
                     ))}
                   </View>
                 </View>
-              )}
+              )} */}
 
               {/* COURSE COMPLETION PLAN */}
 

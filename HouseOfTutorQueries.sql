@@ -678,19 +678,7 @@ ON Tutor_Course(grade_verification_status);
 
 
 
-SELECT
-    course_id,
-    course_title,
-    standard_duration_weeks,
-    standard_classes_per_week
-FROM Course
-ORDER BY course_id;
 
-UPDATE Course
-SET
-    standard_duration_weeks = 16,
-    standard_classes_per_week = 1
-WHERE course_id In (2,3,4,5,6,8,9,10,11,12,17,18);
 
 
 
@@ -717,14 +705,20 @@ Select * from Student_Course_Fee
 Select * from Student_Schedule
 Select * from Request
 Select * from Request_Group
+Select * from Request_Course_Plan
 Select * from Payment
 Select * from LT_Room
 Select * from LT_Room_Schedule
 Select * from Student_Friend
 Select * from Study_Group_Invitation
-Select * from Request_Course_Plan
 
 
+
+
+
+Delete Request where request_id=5199
+Delete Request_Group where request_group_id=1018
+Delete Request_Course_Plan where request_group_id=1018
 Delete Request_Group where request_group_id=1007
 Delete Request_Group where request_group_id=1013
 Delete Request_Course_Plan where request_group_id=1013
@@ -909,3 +903,16 @@ VALUES
 
 
 
+SELECT
+    course_id,
+    course_title,
+    standard_duration_weeks,
+    standard_classes_per_week
+FROM Course
+ORDER BY course_id;
+
+UPDATE Course
+SET
+    standard_duration_weeks = 16,
+    standard_classes_per_week = 1
+WHERE course_id In (2,3,4,5,6,8,9,10,11,12,17,18);

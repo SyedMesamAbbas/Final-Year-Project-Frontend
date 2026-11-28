@@ -1445,7 +1445,7 @@ const sendRequest = async () => {
               {/* LEARNING MODE */}
               {/* ===================================== */}
 
-              <Text style={styles.fieldLabel}>Learning Mode</Text>
+              {/* <Text style={styles.fieldLabel}>Learning Mode</Text>
 
               <View style={styles.segmentedControl}>
                 <TouchableOpacity
@@ -1485,10 +1485,10 @@ const sendRequest = async () => {
                     Specific Time
                   </Text>
                 </TouchableOpacity>
-              </View>
+              </View> */}
 
               {/* DURATION */}
-              {learningMode === "SpecificTime" && (
+              {/* {learningMode === "SpecificTime" && (
                 <View style={styles.durationSection}>
                   <Text style={styles.fieldLabel}>Duration Value</Text>
 
@@ -1542,7 +1542,7 @@ const sendRequest = async () => {
                     })}
                   </View>
                 </View>
-              )}
+              )} */}
 
               {/* ===================================== */}
               {/* COURSE COMPLETION PLAN */}
