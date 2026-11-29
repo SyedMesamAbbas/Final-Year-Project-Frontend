@@ -690,7 +690,8 @@ ON Tutor_Course(grade_verification_status);
 
 
 --1040 and 2031
-
+Update Tutor set Latitude= 33.6677 where user_id=2042
+Update Tutor set Longitude=73.0752 where user_id=2042
 Select * from Users
 Select * from Student
 Select * from Tutor
@@ -715,7 +716,8 @@ Select * from Study_Group_Invitation
 
 
 
-
+Delete from Users where user_id=2039
+Delete from Tutor where user_id=2039
 Delete Request where request_id=5199
 Delete Request_Group where request_group_id=1018
 Delete Request_Course_Plan where request_group_id=1018
