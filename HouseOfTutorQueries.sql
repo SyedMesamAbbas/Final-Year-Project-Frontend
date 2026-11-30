@@ -152,6 +152,7 @@ CREATE TABLE Request (
     tutor_sequence INT NULL,
     response_deadline DATETIME NULL,
     study_group_id INT NULL,
+    original_class_date DATE NULL,
 
 
     FOREIGN KEY(request_group_id) REFERENCES Request_Group(request_group_id),
@@ -681,7 +682,7 @@ ON Tutor_Course(grade_verification_status);
 
 
 
-
+Select * from Request where student_id=1034 and Status='Complete'
 
 
 
@@ -690,8 +691,8 @@ ON Tutor_Course(grade_verification_status);
 
 
 --1040 and 2031
-Update Tutor set Latitude= 33.6677 where user_id=2042
-Update Tutor set Longitude=73.0752 where user_id=2042
+Update Tutor set Latitude= 33.6433 where user_id=2043
+Update Student set Longitude=73.0602 where user_id=2048
 Select * from Users
 Select * from Student
 Select * from Tutor
@@ -707,20 +708,25 @@ Select * from Student_Schedule
 Select * from Request
 Select * from Request_Group
 Select * from Request_Course_Plan
+Select * from Student_Course_Fee
 Select * from Payment
 Select * from LT_Room
 Select * from LT_Room_Schedule
 Select * from Student_Friend
 Select * from Study_Group_Invitation
 
+Select * from Student_Schedule where student_id=1034
+Select * from Schedule where tutor_id=1018
 
-
-
+Update Tutor_Course set is_completed=0 where course_id=1
+Update Request set class_date='2026-11-29' where request_id=3028
+Update Request set class_date='2026-11-29' where request_id=5216
+UPDATE Tutor_Course SET grade_verification_status='Verified'
 Delete from Users where user_id=2039
 Delete from Tutor where user_id=2039
-Delete Request where request_id=5199
-Delete Request_Group where request_group_id=1018
-Delete Request_Course_Plan where request_group_id=1018
+Delete Request where request_id=5200
+Delete Request_Group where request_group_id=1019
+Delete Request_Course_Plan where request_group_id=1019
 Delete Request_Group where request_group_id=1007
 Delete Request_Group where request_group_id=1013
 Delete Request_Course_Plan where request_group_id=1013
@@ -728,7 +734,9 @@ Delete Request where request_group_id=1013
 Delete Request where request_id=5118
 Delete Request where course_id=7
 Delete Request where tutor_id=2 and student_id=2
+Delete Student_Course_Fee where fee_id=7
 
+update Request set Status='Accepted'where request_id=5216
 update Request set status='Complete' where course_id=6
 update Request set status='Pending' where request_id=5121
 update Request set status='Pending' where request_id=5122
@@ -738,6 +746,7 @@ update Tutor_Course set is_completed=0 where course_id=6
 
 update Request_Group set status='Searching' where request_group_id=1010
 update Request set status='Pending' where request_id=5116
+update Request set status='Accepted' where request_id=5250
 
 update Request set Status='Accepted' where request_id=4048
 update Student_Friend set status='Pending' where friendship_id=1
@@ -805,6 +814,9 @@ Update Request set Time='10:00-11:00 am' where request_id in (3037,3038)
 
 
 
+
+ALTER TABLE Request
+ADD original_class_date DATE NULL;
 
 
 
@@ -918,3 +930,87 @@ SET
     standard_duration_weeks = 16,
     standard_classes_per_week = 1
 WHERE course_id In (2,3,4,5,6,8,9,10,11,12,17,18);
+
+
+
+
+
+
+
+
+SELECT
+    t.tutor_id,
+    t.user_id,
+    u.full_name,
+    t.Status,
+    t.teaching_mode,
+    t.Latitude,
+    t.Longitude,
+    t.Radius
+FROM Tutor t
+JOIN Users u ON t.user_id = u.user_id
+ORDER BY t.tutor_id DESC;
+
+
+
+
+SELECT
+    tc.tutor_id,
+    tc.course_id,
+    tc.Institute,
+    tc.Grade
+FROM Tutor_Course tc
+ORDER BY tc.tutor_id DESC;
+
+
+
+
+SELECT
+    tutor_id,
+    course_id,
+    hourly_rate
+FROM Tutor_Course_Rate
+ORDER BY tutor_id DESC;
+
+
+
+
+
+SELECT
+    tutor_id,
+    DAY,
+    Time
+FROM Schedule
+ORDER BY tutor_id DESC;
+
+
+
+
+
+
+SELECT
+    student_id,
+    Day,
+    Time
+FROM Student_Schedule
+ORDER BY student_id DESC;
+
+
+
+
+
+
+
+SELECT
+    request_id,
+    tutor_id,
+    student_id,
+    course_id,
+    Status,
+    request_type,
+    Day,
+    Time,
+    class_date
+FROM Request
+WHERE Status = 'Accepted'
+ORDER BY tutor_id;

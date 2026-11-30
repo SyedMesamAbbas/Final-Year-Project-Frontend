@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -16,7 +17,6 @@ import {
 
 import Icon from "react-native-vector-icons/MaterialIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import DateTimePicker from "@react-native-community/datetimepicker";
 
 import colors from "../utils/colors";
 import { BASE_URL } from "../../config/api";
@@ -25,16 +25,18 @@ const StudentAllClasses = ({ navigation }) => {
   const [classesData, setClassesData] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // ===========================
-  // Re-Schedule / Pre-Schedule
-  // ===========================
+  // =========================================
+  // RE-SCHEDULE / PRE-SCHEDULE STATES
+  // =========================================
+
   const [slotModalVisible, setSlotModalVisible] = useState(false);
   const [availableSlots, setAvailableSlots] = useState([]);
+
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [actionType, setActionType] = useState("");
 
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
 
   useEffect(() => {
@@ -42,8 +44,38 @@ const StudentAllClasses = ({ navigation }) => {
   }, []);
 
   // =========================================
-  // FETCH ALL CLASSES (UNTOUCHED LOGIC)
+  // HELPER: FORMAT DATE
   // =========================================
+
+  const formatDate = (dateValue) => {
+    if (!dateValue) return "N/A";
+
+    const dateString = String(dateValue).substring(0, 10);
+    const parts = dateString.split("-");
+
+    if (parts.length !== 3) return dateString;
+
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  };
+
+  // =========================================
+  // HELPER: GET DATE FOR API
+  // =========================================
+
+  const getApiDate = (dateValue) => {
+    if (!dateValue) return null;
+
+    // Backend DTO expects DateTime.
+    // Send the selected date at midnight.
+    const dateString = String(dateValue).substring(0, 10);
+
+    return `${dateString}T00:00:00`;
+  };
+
+  // =========================================
+  // FETCH ALL STUDENT CLASSES
+  // =========================================
+
   const fetchClasses = async () => {
     try {
       setLoading(true);
@@ -55,26 +87,33 @@ const StudentAllClasses = ({ navigation }) => {
         return;
       }
 
-      const response = await fetch(`${BASE_URL}/Student/all-classes`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
+      const response = await fetch(
+        `${BASE_URL}/Student/all-classes`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
 
       const json = await response.json();
 
-      console.log("Student Classes:", json);
+      console.log("STUDENT CLASSES:", json);
 
-      if (json.success) {
+      if (response.ok && json.success) {
         setClassesData(json.data || []);
       } else {
         setClassesData([]);
-        Alert.alert("Error", json.message || "Failed to fetch classes");
+
+        Alert.alert(
+          "Error",
+          json.message || "Failed to fetch classes"
+        );
       }
     } catch (error) {
-      console.log("Fetch Classes Error:", error);
+      console.log("FETCH CLASSES ERROR:", error);
       Alert.alert("Error", "Something went wrong");
     } finally {
       setLoading(false);
@@ -82,166 +121,400 @@ const StudentAllClasses = ({ navigation }) => {
   };
 
   // =========================================
-  // GET AVAILABLE TUTOR SLOTS
+  // GET AVAILABLE SLOTS
+  //
+  // BACKEND:
+  // GET available-slots/{requestId}/{requestType}
+  //
+  // requestType:
+  // Reschedule OR Preschedule
   // =========================================
+
   const getAvailableSlots = async (requestId, type) => {
     try {
+      if (slotsLoading) return;
+
       setSelectedRequestId(requestId);
       setActionType(type);
+      setSelectedSlot(null);
+      setAvailableSlots([]);
+      setSlotsLoading(true);
 
       const token = await AsyncStorage.getItem("token");
 
-      const response = await fetch(
-        `${BASE_URL}/Student/available-slots/${requestId}`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      if (!token) {
+        Alert.alert("Error", "User not logged in");
+        return;
+      }
+
+      const requestType =
+        type === "Reschedule" ? "Reschedule" : "Preschedule";
+
+      const url =
+        `${BASE_URL}/Student/available-slots/` +
+        `${requestId}/${requestType}`;
+
+      console.log("AVAILABLE SLOTS URL:", url);
+
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
 
       const text = await response.text();
 
-      console.log("AVAILABLE SLOTS:", text);
+      console.log("AVAILABLE SLOTS RESPONSE:", text);
 
-      let data = [];
+      let data = {};
 
       try {
-        data = text ? JSON.parse(text) : [];
-      } catch {}
+        data = text ? JSON.parse(text) : {};
+      } catch (error) {
+        console.log("SLOTS JSON PARSE ERROR:", error);
+      }
 
-      if (response.ok) {
-        setAvailableSlots(Array.isArray(data) ? data : []);
-        setSlotModalVisible(true);
-      } else {
-        Alert.alert("Error", "Failed to fetch available slots");
+      if (!response.ok) {
+        Alert.alert(
+          "Error",
+          data.message || "Failed to fetch available slots"
+        );
+        return;
+      }
+
+      // =========================================
+      // IMPORTANT:
+      // BACKEND RETURNS:
+      //
+      // {
+      //   requestId: 123,
+      //   requestType: "Reschedule",
+      //   originalClassDate: "...",
+      //   originalDay: "Tuesday",
+      //   totalAvailableSlots: 4,
+      //   availableSlots: [
+      //     {
+      //       day: "Tuesday",
+      //       time: "12:00 PM - 01:00 PM",
+      //       classDate: "2026-12-01T00:00:00"
+      //     }
+      //   ]
+      // }
+      // =========================================
+
+      const slots = Array.isArray(data)
+        ? data
+        : data.availableSlots || [];
+
+      console.log("PARSED AVAILABLE SLOTS:", slots);
+
+      setAvailableSlots(slots);
+      setSlotModalVisible(true);
+
+      if (slots.length === 0) {
+        console.log("No available slots found.");
       }
     } catch (error) {
-      console.log(error);
-      Alert.alert("Error", error.message);
+      console.log("GET AVAILABLE SLOTS ERROR:", error);
+
+      Alert.alert(
+        "Error",
+        error.message || "Something went wrong"
+      );
+    } finally {
+      setSlotsLoading(false);
     }
   };
 
   // =========================================
   // CREATE RE-SCHEDULE / PRE-SCHEDULE
+  //
+  // BACKEND BODY:
+  //
+  // {
+  //   parentRequestId: 123,
+  //   newClassDate: "2026-12-01T00:00:00",
+  //   day: "Tuesday",
+  //   time: "12:00 PM - 01:00 PM"
+  // }
   // =========================================
-  const selectSlot = async (slot, pickedDate) => {
+
+  const selectSlot = async (slot) => {
     try {
+      if (submitting) return;
+
+      if (!selectedRequestId) {
+        Alert.alert("Error", "Original request ID is missing");
+        return;
+      }
+
+      if (!slot || !slot.classDate || !slot.day || !slot.time) {
+        Alert.alert(
+          "Error",
+          "Selected slot information is incomplete."
+        );
+        return;
+      }
+
       const token = await AsyncStorage.getItem("token");
+
+      if (!token) {
+        Alert.alert("Error", "User not logged in");
+        return;
+      }
+
+      setSubmitting(true);
+      setSelectedSlot(slot);
+
+      // =========================================
+      // SELECT CORRECT ENDPOINT
+      // =========================================
 
       const endpoint =
         actionType === "Reschedule"
           ? "create-reschedule"
           : "create-preschedule";
 
+      // =========================================
+      // PREPARE BACKEND REQUEST BODY
+      // =========================================
+
       const body = {
         parentRequestId: selectedRequestId,
-        newClassDate: pickedDate,
+        newClassDate: getApiDate(slot.classDate),
         day: slot.day,
         time: slot.time,
       };
 
+      console.log("SELECTED SLOT:", slot);
+      console.log("REQUEST ENDPOINT:", endpoint);
       console.log("REQUEST BODY:", JSON.stringify(body));
 
-      const response = await fetch(`${BASE_URL}/Student/${endpoint}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-      });
+      // =========================================
+      // SEND POST REQUEST
+      // =========================================
+
+      const response = await fetch(
+        `${BASE_URL}/Student/${endpoint}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(body),
+        }
+      );
 
       const text = await response.text();
 
-      console.log("REQUEST RESPONSE:", text);
+      console.log("CREATE REQUEST RESPONSE:", text);
 
       let data = {};
 
       try {
         data = text ? JSON.parse(text) : {};
-      } catch {}
+      } catch (error) {
+        console.log("RESPONSE JSON PARSE ERROR:", error);
+      }
+
+      // =========================================
+      // SUCCESS
+      // =========================================
 
       if (response.ok) {
-        Alert.alert(
-          "Success",
+        const successMessage =
           actionType === "Reschedule"
-            ? "Re-Schedule request sent successfully"
-            : "Pre-Schedule request sent successfully"
-        );
+            ? "Re-Schedule request sent successfully."
+            : "Pre-Schedule request sent successfully.";
 
         setSlotModalVisible(false);
-        fetchClasses();
+        setAvailableSlots([]);
+        setSelectedSlot(null);
+        setSelectedRequestId(null);
+
+        Alert.alert("Success", successMessage, [
+          {
+            text: "OK",
+            onPress: () => fetchClasses(),
+          },
+        ]);
       } else {
-        Alert.alert("Error", data.message || "Operation failed");
+        Alert.alert(
+          "Error",
+          typeof data === "string"
+            ? data
+            : data.message || "Operation failed"
+        );
       }
     } catch (error) {
-      console.log(error);
-      Alert.alert("Error", error.message);
+      console.log("CREATE SCHEDULE REQUEST ERROR:", error);
+
+      Alert.alert(
+        "Error",
+        error.message || "Something went wrong"
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  // Helper for status colors
+  // =========================================
+  // CLOSE SLOT MODAL
+  // =========================================
+
+  const closeSlotModal = () => {
+    if (submitting) return;
+
+    setSlotModalVisible(false);
+    setAvailableSlots([]);
+    setSelectedSlot(null);
+    setSelectedRequestId(null);
+  };
+
+  // =========================================
+  // STATUS BADGE COLORS
+  // =========================================
+
   const getStatusBadgeStyle = (status) => {
     switch (status?.toLowerCase()) {
       case "accepted":
-        return { bg: "#ECFDF5", text: "#059669", border: "#A7F3D0" };
+        return {
+          bg: "#ECFDF5",
+          text: "#059669",
+          border: "#A7F3D0",
+        };
+
       case "pending":
-        return { bg: "#FFFBEB", text: "#D97706", border: "#FDE68A" };
+      case "requestedbystudent":
+        return {
+          bg: "#FFFBEB",
+          text: "#D97706",
+          border: "#FDE68A",
+        };
+
       case "rejected":
       case "cancelled":
-        return { bg: "#FEF2F2", text: "#DC2626", border: "#FECACA" };
+        return {
+          bg: "#FEF2F2",
+          text: "#DC2626",
+          border: "#FECACA",
+        };
+
       default:
-        return { bg: "#F1F5F9", text: "#475569", border: "#E2E8F0" };
+        return {
+          bg: "#F1F5F9",
+          text: "#475569",
+          border: "#E2E8F0",
+        };
     }
   };
 
   // =========================================
-  // SLOT ITEM
+  // AVAILABLE SLOT ITEM
+  //
+  // STUDENT SELECTS COMPLETE SLOT:
+  // DATE + DAY + TIME
+  //
+  // NO SEPARATE DATE PICKER REQUIRED
   // =========================================
-  const renderSlot = ({ item }) => (
-    <TouchableOpacity
-      style={styles.slotCard}
-      activeOpacity={0.7}
-      onPress={() => {
-        setSelectedSlot(item);
-        setShowDatePicker(true);
-      }}
-    >
-      <View style={styles.slotIconBox}>
-        <Icon name="event-available" size={20} color={colors.primary || "#4F46E5"} />
-      </View>
 
-      <View style={styles.slotDetails}>
-        <Text style={styles.slotDay}>{item.day}</Text>
-        <Text style={styles.slotTime}>{item.time}</Text>
-      </View>
+  const renderSlot = ({ item, index }) => {
+    const isSelected =
+      selectedSlot &&
+      selectedSlot.classDate === item.classDate &&
+      selectedSlot.time === item.time;
 
-      <View style={styles.slotSelectBtn}>
-        <Text style={styles.slotSelectText}>Select</Text>
-        <Icon name="chevron-right" size={16} color={colors.primary || "#4F46E5"} />
-      </View>
-    </TouchableOpacity>
-  );
+    return (
+      <TouchableOpacity
+        style={[
+          styles.slotCard,
+          isSelected && styles.selectedSlotCard,
+        ]}
+        activeOpacity={0.7}
+        disabled={submitting}
+        onPress={() => selectSlot(item)}
+      >
+        <View style={styles.slotIconBox}>
+          <Icon
+            name="event-available"
+            size={21}
+            color={colors.primary || "#4F46E5"}
+          />
+        </View>
+
+        <View style={styles.slotDetails}>
+          <Text style={styles.slotDate}>
+            {formatDate(item.classDate)}
+          </Text>
+
+          <Text style={styles.slotDay}>
+            {item.day}
+          </Text>
+
+          <Text style={styles.slotTime}>
+            {item.time}
+          </Text>
+        </View>
+
+        <View style={styles.slotSelectBtn}>
+          {submitting && isSelected ? (
+            <ActivityIndicator
+              size="small"
+              color={colors.primary || "#4F46E5"}
+            />
+          ) : (
+            <>
+              <Text style={styles.slotSelectText}>
+                Select
+              </Text>
+
+              <Icon
+                name="chevron-right"
+                size={18}
+                color={colors.primary || "#4F46E5"}
+              />
+            </>
+          )}
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   // =========================================
   // CLASS CARD
   // =========================================
+
   const renderItem = ({ item }) => {
     const statusStyle = getStatusBadgeStyle(item.status);
 
+    const isAccepted =
+      item.status?.toLowerCase() === "accepted";
+
     return (
       <View style={styles.card}>
+        {/* CARD HEADER */}
+
         <View style={styles.cardHeader}>
           <View style={styles.subjectContainer}>
             <View style={styles.subjectIconBox}>
-              <Icon name="school" size={20} color={colors.primary || "#4F46E5"} />
+              <Icon
+                name="school"
+                size={20}
+                color={colors.primary || "#4F46E5"}
+              />
             </View>
+
             <View style={styles.headerTitleArea}>
-              <Text style={styles.subject} numberOfLines={1}>
+              <Text
+                style={styles.subject}
+                numberOfLines={1}
+              >
                 {item.course_name || "Course"}
               </Text>
+
               <Text style={styles.requestTypeBadge}>
                 {item.request_type || "Normal"} Class
               </Text>
@@ -251,10 +524,18 @@ const StudentAllClasses = ({ navigation }) => {
           <View
             style={[
               styles.statusBadge,
-              { backgroundColor: statusStyle.bg, borderColor: statusStyle.border },
+              {
+                backgroundColor: statusStyle.bg,
+                borderColor: statusStyle.border,
+              },
             ]}
           >
-            <Text style={[styles.statusText, { color: statusStyle.text }]}>
+            <Text
+              style={[
+                styles.statusText,
+                { color: statusStyle.text },
+              ]}
+            >
               {item.status}
             </Text>
           </View>
@@ -262,11 +543,24 @@ const StudentAllClasses = ({ navigation }) => {
 
         <View style={styles.divider} />
 
+        {/* CARD BODY */}
+
         <View style={styles.cardBody}>
           <View style={styles.infoRow}>
-            <Icon name="person" size={16} color="#64748B" style={styles.infoIcon} />
-            <Text style={styles.infoLabel}>Tutor:</Text>
-            <Text style={styles.infoValue}>{item.tutor_name || "N/A"}</Text>
+            <Icon
+              name="person"
+              size={16}
+              color="#64748B"
+              style={styles.infoIcon}
+            />
+
+            <Text style={styles.infoLabel}>
+              Tutor:
+            </Text>
+
+            <Text style={styles.infoValue}>
+              {item.tutor_name || "N/A"}
+            </Text>
           </View>
 
           <View style={styles.infoRow}>
@@ -276,45 +570,118 @@ const StudentAllClasses = ({ navigation }) => {
               color="#64748B"
               style={styles.infoIcon}
             />
-            <Text style={styles.infoLabel}>Date:</Text>
+
+            <Text style={styles.infoLabel}>
+              Date:
+            </Text>
+
             <Text style={styles.infoValue}>
-              {item.class_date || "N/A"} ({item.day || "N/A"})
+              {formatDate(item.class_date)} ({item.day || "N/A"})
             </Text>
           </View>
 
           <View style={styles.infoRow}>
-            <Icon name="access-time" size={16} color="#64748B" style={styles.infoIcon} />
-            <Text style={styles.infoLabel}>Time:</Text>
-            <Text style={[styles.infoValue, styles.timeHighlight]}>
+            <Icon
+              name="access-time"
+              size={16}
+              color="#64748B"
+              style={styles.infoIcon}
+            />
+
+            <Text style={styles.infoLabel}>
+              Time:
+            </Text>
+
+            <Text
+              style={[
+                styles.infoValue,
+                styles.timeHighlight,
+              ]}
+            >
               {item.time || "Time not set"}
             </Text>
           </View>
 
-          {/* ONLY ACCEPTED CLASSES */}
-          {item.status === "Accepted" && (
+          {/* RE-SCHEDULE / PRE-SCHEDULE BUTTONS */}
+
+          {isAccepted && (
             <View style={styles.actionRow}>
               <TouchableOpacity
-                style={styles.actionButton}
+                style={[
+                  styles.actionButton,
+                  slotsLoading && styles.disabledButton,
+                ]}
                 activeOpacity={0.8}
+                disabled={slotsLoading || submitting}
                 onPress={() =>
-                  getAvailableSlots(item.request_id, "Reschedule")
+                  getAvailableSlots(
+                    item.request_id,
+                    "Reschedule"
+                  )
                 }
               >
-                <Icon name="edit-calendar" size={16} color={colors.primary || "#4F46E5"} />
-                <Text style={styles.actionButtonText}>Re-Schedule</Text>
+                {slotsLoading &&
+                selectedRequestId === item.request_id &&
+                actionType === "Reschedule" ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.primary || "#4F46E5"}
+                  />
+                ) : (
+                  <>
+                    <Icon
+                      name="edit-calendar"
+                      size={16}
+                      color={colors.primary || "#4F46E5"}
+                    />
+
+                    <Text style={styles.actionButtonText}>
+                      Re-Schedule
+                    </Text>
+                  </>
+                )}
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.actionButton, styles.actionButtonSecondary]}
+                style={[
+                  styles.actionButton,
+                  styles.actionButtonSecondary,
+                  slotsLoading && styles.disabledButton,
+                ]}
                 activeOpacity={0.8}
+                disabled={slotsLoading || submitting}
                 onPress={() =>
-                  getAvailableSlots(item.request_id, "Preschedule")
+                  getAvailableSlots(
+                    item.request_id,
+                    "Preschedule"
+                  )
                 }
               >
-                <Icon name="update" size={16} color="#0EA5E9" />
-                <Text style={[styles.actionButtonText, styles.actionTextSecondary]}>
-                  Pre-Schedule
-                </Text>
+                {slotsLoading &&
+                selectedRequestId === item.request_id &&
+                actionType === "Preschedule" ? (
+                  <ActivityIndicator
+                    size="small"
+                    color="#0EA5E9"
+                  />
+                ) : (
+                  <>
+                    <Icon
+                      name="update"
+                      size={16}
+                      color="#0EA5E9"
+                    />
+
+                    <Text
+                      style={[
+                        styles.actionButtonText,
+                        styles.actionTextSecondary,
+                      ]}
+                    >
+                      Pre-Schedule
+                    </Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
           )}
@@ -323,19 +690,38 @@ const StudentAllClasses = ({ navigation }) => {
     );
   };
 
+  // =========================================
+  // MAIN UI
+  // =========================================
+
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar
+        backgroundColor="#FFFFFF"
+        barStyle="dark-content"
+      />
 
       {/* HEADER */}
+
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.iconButton}
           activeOpacity={0.7}
-          onPress={() => navigation.navigate("StudentDrawer")}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() =>
+            navigation.navigate("StudentDrawer")
+          }
+          hitSlop={{
+            top: 10,
+            bottom: 10,
+            left: 10,
+            right: 10,
+          }}
         >
-          <Icon name="menu" size={24} color="#1E293B" />
+          <Icon
+            name="menu"
+            size={24}
+            color="#1E293B"
+          />
         </TouchableOpacity>
 
         <View style={styles.headerCenter}>
@@ -343,40 +729,68 @@ const StudentAllClasses = ({ navigation }) => {
             source={require("../../../assets/images/logo.png")}
             style={styles.logoImg}
           />
-          <Text style={styles.logoText}>House of Tutor</Text>
+
+          <Text style={styles.logoText}>
+            House of Tutor
+          </Text>
         </View>
 
         <View style={{ width: 40 }} />
       </View>
 
-      {/* CONTENT AREA */}
+      {/* CONTENT */}
+
       <View style={styles.content}>
         <View style={styles.pageHeader}>
-          <Text style={styles.title}>Your Classes</Text>
+          <Text style={styles.title}>
+            Your Classes
+          </Text>
+
           <Text style={styles.subtitle}>
             Manage and view your upcoming tutoring sessions
           </Text>
         </View>
 
-        {/* LOADER */}
         {loading ? (
           <View style={styles.loaderContainer}>
-            <ActivityIndicator size="large" color={colors.primary || "#4F46E5"} />
-            <Text style={styles.loadingText}>Fetching your schedule...</Text>
+            <ActivityIndicator
+              size="large"
+              color={colors.primary || "#4F46E5"}
+            />
+
+            <Text style={styles.loadingText}>
+              Fetching your schedule...
+            </Text>
           </View>
         ) : (
           <FlatList
             data={classesData}
-            keyExtractor={(item) => item.request_id.toString()}
+            keyExtractor={(item, index) =>
+              item.request_id?.toString() || index.toString()
+            }
             renderItem={renderItem}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContainer}
+            extraData={{
+              slotsLoading,
+              submitting,
+              selectedRequestId,
+              actionType,
+            }}
             ListEmptyComponent={
               <View style={styles.emptyCard}>
                 <View style={styles.emptyIconCircle}>
-                  <Icon name="event-busy" size={36} color="#94A3B8" />
+                  <Icon
+                    name="event-busy"
+                    size={36}
+                    color="#94A3B8"
+                  />
                 </View>
-                <Text style={styles.emptyTitle}>No Classes Found</Text>
+
+                <Text style={styles.emptyTitle}>
+                  No Classes Found
+                </Text>
+
                 <Text style={styles.emptySubtitle}>
                   You don't have any scheduled sessions at the moment.
                 </Text>
@@ -386,118 +800,203 @@ const StudentAllClasses = ({ navigation }) => {
         )}
       </View>
 
-      {/* SLOT MODAL */}
+      {/* =====================================
+          AVAILABLE SLOTS MODAL
+      ===================================== */}
+
       <Modal
         visible={slotModalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setSlotModalVisible(false)}
+        onRequestClose={closeSlotModal}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHandle} />
 
+            {/* MODAL HEADER */}
+
             <View style={styles.modalHeader}>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>
                   {actionType === "Reschedule"
                     ? "Re-Schedule Class"
                     : "Pre-Schedule Class"}
                 </Text>
+
                 <Text style={styles.modalSubtitle}>
-                  Choose an available time slot from your tutor
+                  {actionType === "Reschedule"
+                    ? "Select a future available date and time."
+                    : "Select an earlier available date and time."}
                 </Text>
               </View>
+
               <TouchableOpacity
                 style={styles.modalCloseIcon}
-                onPress={() => setSlotModalVisible(false)}
+                onPress={closeSlotModal}
+                disabled={submitting}
               >
-                <Icon name="close" size={20} color="#64748B" />
+                <Icon
+                  name="close"
+                  size={20}
+                  color="#64748B"
+                />
               </TouchableOpacity>
             </View>
 
+            {/* ORIGINAL CLASS INFORMATION */}
+
+            <View style={styles.instructionBox}>
+              <Icon
+                name="info-outline"
+                size={18}
+                color={colors.primary || "#4F46E5"}
+              />
+
+              <Text style={styles.instructionText}>
+                Choose one of the dates generated by your tutor's
+                and your available schedules. Each option includes
+                its exact date, weekday and time.
+              </Text>
+            </View>
+
+            {/* AVAILABLE SLOTS */}
+
             <FlatList
               data={availableSlots}
-              keyExtractor={(item, index) => index.toString()}
+              keyExtractor={(item, index) =>
+                `${item.classDate}-${item.time}-${index}`
+              }
               renderItem={renderSlot}
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingVertical: 12 }}
+              contentContainerStyle={{
+                paddingVertical: 12,
+                flexGrow: 1,
+              }}
               ListEmptyComponent={
                 <View style={styles.modalEmptyState}>
-                  <Icon name="schedule" size={32} color="#94A3B8" />
+                  <Icon
+                    name="event-busy"
+                    size={36}
+                    color="#94A3B8"
+                  />
+
+                  <Text style={styles.modalEmptyTitle}>
+                    No Available Slots
+                  </Text>
+
                   <Text style={styles.modalEmptyText}>
-                    No open slots currently available for this tutor.
+                    No available dates were found for this
+                    {actionType === "Reschedule"
+                      ? " re-schedule."
+                      : " pre-schedule."}
                   </Text>
                 </View>
               }
             />
 
-            {/* DATE PICKER */}
-            {showDatePicker && (
-              <DateTimePicker
-                value={selectedDate}
-                mode="date"
-                display="calendar"
-                minimumDate={new Date()}
-                onChange={(event, date) => {
-                  setShowDatePicker(false);
+            {/* SUBMITTING INDICATOR */}
 
-                  if (date && selectedSlot) {
-                    setSelectedDate(date);
-                    selectSlot(selectedSlot, date);
-                  }
-                }}
-              />
+            {submitting && (
+              <View style={styles.submittingContainer}>
+                <ActivityIndicator
+                  size="small"
+                  color={colors.primary || "#4F46E5"}
+                />
+
+                <Text style={styles.submittingText}>
+                  Sending your request...
+                </Text>
+              </View>
             )}
+
+            {/* CANCEL BUTTON */}
 
             <TouchableOpacity
               style={styles.closeBtn}
               activeOpacity={0.8}
-              onPress={() => setSlotModalVisible(false)}
+              onPress={closeSlotModal}
+              disabled={submitting}
             >
-              <Text style={styles.closeBtnText}>Cancel</Text>
+              <Text style={styles.closeBtnText}>
+                Cancel
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
       {/* BOTTOM NAVIGATION */}
+
       <View style={styles.bottomNav}>
         <TouchableOpacity
           style={styles.navItem}
           activeOpacity={0.7}
-          onPress={() => navigation.navigate("StudentHome")}
+          onPress={() =>
+            navigation.navigate("StudentHome")
+          }
         >
-          <Icon name="calendar-today" size={22} color="#94A3B8" />
-          <Text style={styles.navText}>Schedule</Text>
+          <Icon
+            name="calendar-today"
+            size={22}
+            color="#94A3B8"
+          />
+
+          <Text style={styles.navText}>
+            Schedule
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.navItem}
           activeOpacity={0.7}
-          onPress={() => navigation.navigate("StudentAddCourses")}
+          onPress={() =>
+            navigation.navigate("StudentAddCourses")
+          }
         >
-          <Icon name="library-add" size={22} color="#94A3B8" />
-          <Text style={styles.navText}>Add Courses</Text>
+          <Icon
+            name="library-add"
+            size={22}
+            color="#94A3B8"
+          />
+
+          <Text style={styles.navText}>
+            Add Courses
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.navItem}
           activeOpacity={0.7}
-          onPress={() => navigation.navigate("StudentCourses")}
+          onPress={() =>
+            navigation.navigate("StudentCourses")
+          }
         >
-          <Icon name="menu-book" size={22} color="#94A3B8" />
-          <Text style={styles.navText}>Courses</Text>
+          <Icon
+            name="menu-book"
+            size={22}
+            color="#94A3B8"
+          />
+
+          <Text style={styles.navText}>
+            Courses
+          </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7}>
+        <TouchableOpacity
+          style={styles.navItem}
+          activeOpacity={0.7}
+        >
           <View style={styles.activeNavIndicator}>
             <Icon
               name="school"
               size={22}
               color={colors.primary || "#4F46E5"}
             />
-            <Text style={styles.navTextActive}>Classes</Text>
+
+            <Text style={styles.navTextActive}>
+              Classes
+            </Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -507,15 +1006,17 @@ const StudentAllClasses = ({ navigation }) => {
 
 export default StudentAllClasses;
 
+// =============================================
+// STYLES
+// =============================================
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F8FAFC",
   },
 
-  // =========================================
-  // HEADER STYLES
-  // =========================================
+  // HEADER
 
   header: {
     height: 60,
@@ -556,9 +1057,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
 
-  // =========================================
-  // CONTENT AREA
-  // =========================================
+  // CONTENT
 
   content: {
     flex: 1,
@@ -601,9 +1100,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 
-  // =========================================
-  // CLASS CARDS
-  // =========================================
+  // CLASS CARD
 
   card: {
     backgroundColor: "#FFFFFF",
@@ -612,13 +1109,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
     overflow: "hidden",
+
     ...Platform.select({
       ios: {
         shadowColor: "#0F172A",
-        shadowOffset: { width: 0, height: 3 },
+        shadowOffset: {
+          width: 0,
+          height: 3,
+        },
         shadowOpacity: 0.05,
         shadowRadius: 10,
       },
+
       android: {
         elevation: 2,
       },
@@ -719,6 +1221,8 @@ const styles = StyleSheet.create({
     color: "#0284C7",
   },
 
+  // ACTION BUTTONS
+
   actionRow: {
     flexDirection: "row",
     marginTop: 12,
@@ -734,7 +1238,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#C7D2FE",
     paddingVertical: 9,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderRadius: 10,
     gap: 6,
   },
@@ -742,6 +1246,10 @@ const styles = StyleSheet.create({
   actionButtonSecondary: {
     backgroundColor: "#F0F9FF",
     borderColor: "#BAE6FD",
+  },
+
+  disabledButton: {
+    opacity: 0.5,
   },
 
   actionButtonText: {
@@ -754,9 +1262,7 @@ const styles = StyleSheet.create({
     color: "#0284C7",
   },
 
-  // =========================================
   // EMPTY STATE
-  // =========================================
 
   emptyCard: {
     alignItems: "center",
@@ -794,9 +1300,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // =========================================
-  // MODAL STYLES
-  // =========================================
+  // MODAL
 
   modalOverlay: {
     flex: 1,
@@ -809,7 +1313,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    maxHeight: "75%",
+    maxHeight: "85%",
+    minHeight: "45%",
   },
 
   modalHandle: {
@@ -837,7 +1342,8 @@ const styles = StyleSheet.create({
   modalSubtitle: {
     fontSize: 12,
     color: "#64748B",
-    marginTop: 2,
+    marginTop: 4,
+    paddingRight: 8,
   },
 
   modalCloseIcon: {
@@ -848,6 +1354,29 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+
+  // INSTRUCTION
+
+  instructionBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#F0F9FF",
+    borderWidth: 1,
+    borderColor: "#BAE6FD",
+    borderRadius: 10,
+    padding: 10,
+    gap: 8,
+    marginBottom: 8,
+  },
+
+  instructionText: {
+    flex: 1,
+    fontSize: 11,
+    color: "#475569",
+    lineHeight: 17,
+  },
+
+  // SLOT CARD
 
   slotCard: {
     flexDirection: "row",
@@ -860,9 +1389,14 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
 
+  selectedSlotCard: {
+    borderColor: colors.primary || "#4F46E5",
+    backgroundColor: "#EEF2FF",
+  },
+
   slotIconBox: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: "#EEF2FF",
     justifyContent: "center",
@@ -874,16 +1408,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  slotDay: {
-    fontSize: 14,
-    fontWeight: "700",
+  slotDate: {
+    fontSize: 15,
+    fontWeight: "800",
     color: "#0F172A",
+  },
+
+  slotDay: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.primary || "#4F46E5",
+    marginTop: 3,
   },
 
   slotTime: {
     fontSize: 12,
     color: "#64748B",
-    marginTop: 2,
+    marginTop: 3,
   },
 
   slotSelectBtn: {
@@ -892,23 +1433,52 @@ const styles = StyleSheet.create({
   },
 
   slotSelectText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.primary || "#4F46E5",
     marginRight: 2,
   },
 
+  // MODAL EMPTY STATE
+
   modalEmptyState: {
     alignItems: "center",
-    paddingVertical: 30,
+    justifyContent: "center",
+    paddingVertical: 40,
+  },
+
+  modalEmptyTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1E293B",
+    marginTop: 12,
   },
 
   modalEmptyText: {
     color: "#64748B",
     fontSize: 13,
-    marginTop: 8,
+    marginTop: 6,
     textAlign: "center",
+    lineHeight: 19,
   },
+
+  // SUBMITTING
+
+  submittingContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    gap: 8,
+  },
+
+  submittingText: {
+    fontSize: 12,
+    color: "#64748B",
+    fontWeight: "600",
+  },
+
+  // CLOSE BUTTON
 
   closeBtn: {
     backgroundColor: "#F1F5F9",
@@ -924,9 +1494,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 
-  // =========================================
   // BOTTOM NAVIGATION
-  // =========================================
 
   bottomNav: {
     flexDirection: "row",
