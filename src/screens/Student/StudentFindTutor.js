@@ -270,110 +270,120 @@ const StudentFindTutor = ({ navigation, route }) => {
   // SELECT / UNSELECT TUTOR
   // =====================================================
 
-  const toggleTutorSelection = (item) => {
-    const tutorId = Number(item?.tutor_id);
+  
+const toggleTutorSelection = (item) => {
+  const tutorId = Number(item?.tutor_id);
 
-    if (!Number.isInteger(tutorId) || tutorId <= 0) {
-      Alert.alert("Error", "Invalid tutor selected.");
-      return;
+  if (!Number.isInteger(tutorId) || tutorId <= 0) {
+    Alert.alert("Error", "Invalid tutor selected.");
+    return;
+  }
+
+  if (isTutorSelected(tutorId)) {
+    const updated = selectedTutors.filter(
+      (tutor) => Number(tutor.tutor_id) !== tutorId
+    );
+
+    setSelectedTutors(updated);
+
+    // Keep the first selected tutor's schedule for compatibility
+    setSelectedRequestDay(updated[0]?.day || "");
+    setSelectedRequestTime(updated[0]?.time || "");
+
+    if (updated.length === 0) {
+      setRequestModal(false);
     }
 
-    if (isTutorSelected(tutorId)) {
-      const updated = selectedTutors.filter(
-        (tutor) => Number(tutor.tutor_id) !== tutorId
-      );
+    return;
+  }
 
-      setSelectedTutors(updated);
+  if (item?.is_available === false) {
+    Alert.alert(
+      "Tutor Unavailable",
+      item?.availability_message ||
+        "This tutor is unavailable for this slot."
+    );
+    return;
+  }
 
-      if (updated.length === 0) {
-        setSelectedRequestDay("");
-        setSelectedRequestTime("");
-        setRequestModal(false);
-      }
+  const itemDay = String(item?.day || "").trim();
+  const itemTime = String(item?.time || "").trim();
 
-      return;
-    }
+  if (!itemDay || !itemTime) {
+    Alert.alert(
+      "Invalid Schedule",
+      "Tutor day or time is missing."
+    );
+    return;
+  }
 
-    if (item?.is_available === false) {
-      Alert.alert(
-        "Tutor Unavailable",
-        item?.availability_message ||
-          "This tutor is unavailable for this slot."
-      );
-      return;
-    }
+  const selectedTutor = {
+    tutor_id: tutorId,
+    tutor_name: item?.tutor_name || "Tutor",
+    location: item?.location || "",
+    distance: item?.distance ?? 0,
+    tutor_radius: item?.tutor_radius ?? 0,
+    institute: item?.institute || "",
+    grade: item?.grade || "",
+    hourly_rate: item?.hourly_rate ?? 0,
+    average_rating: item?.average_rating ?? 0,
+    total_reviews: item?.total_reviews ?? 0,
+    lab_completed: item?.lab_completed === true,
+    previous_teachers: getPreviousTeachers(item),
+    programming_languages: getProgrammingLanguages(item),
 
-    const itemDay = String(item?.day || "").trim();
-    const itemTime = String(item?.time || "").trim();
+    // Individual tutor schedule
+    day: itemDay,
+    time: itemTime,
 
-    if (!itemDay || !itemTime) {
-      Alert.alert(
-        "Invalid Schedule",
-        "Tutor day or time is missing."
-      );
-      return;
-    }
-
-    if (
-      selectedTutors.length > 0 &&
-      (
-        selectedRequestDay !== itemDay ||
-        selectedRequestTime !== itemTime
-      )
-    ) {
-      Alert.alert(
-        "Different Time Slot",
-        `Please select tutors with the same day and time.\n\nSelected: ${selectedRequestDay} ${selectedRequestTime}`
-      );
-      return;
-    }
-
-    const selectedTutor = {
-      tutor_id: tutorId,
-      tutor_name: item?.tutor_name || "Tutor",
-      location: item?.location || "",
-      distance: item?.distance ?? 0,
-      tutor_radius: item?.tutor_radius ?? 0,
-      institute: item?.institute || "",
-      grade: item?.grade || "",
-      hourly_rate: item?.hourly_rate ?? 0,
-      average_rating: item?.average_rating ?? 0,
-      total_reviews: item?.total_reviews ?? 0,
-      lab_completed: item?.lab_completed === true,
-      previous_teachers: getPreviousTeachers(item),
-      programming_languages: getProgrammingLanguages(item),
-      day: itemDay,
-      time: itemTime,
-      is_available: item?.is_available !== false,
-    };
-
-    setSelectedTutors((previous) => [
-      ...previous,
-      selectedTutor,
-    ]);
-
-    setSelectedRequestDay(itemDay);
-    setSelectedRequestTime(itemTime);
+    is_available: item?.is_available !== false,
   };
+
+  setSelectedTutors((previous) => {
+    const updated = [...previous, selectedTutor];
+
+    // Keep first tutor schedule for compatibility
+    setSelectedRequestDay(updated[0]?.day || "");
+    setSelectedRequestTime(updated[0]?.time || "");
+
+    return updated;
+  });
+};
+
 
   // =====================================================
   // REQUEST MODAL
   // =====================================================
 
-  const openRequestModal = () => {
-    if (selectedTutors.length === 0) {
-      Alert.alert("Select Tutor", "Please select at least one tutor.");
-      return;
-    }
+  
+const openRequestModal = () => {
+  if (selectedTutors.length === 0) {
+    Alert.alert(
+      "Select Tutor",
+      "Please select at least one tutor."
+    );
+    return;
+  }
 
-    if (!selectedRequestDay || !selectedRequestTime) {
-      Alert.alert("Missing Schedule", "Tutor schedule is missing.");
-      return;
-    }
+  const invalidTutor = selectedTutors.find(
+    (tutor) =>
+      !tutor.tutor_id ||
+      !String(tutor.day || "").trim() ||
+      !String(tutor.time || "").trim()
+  );
 
-    resetRequestFields();
-    setRequestModal(true);
-  };
+  if (invalidTutor) {
+    Alert.alert(
+      "Missing Schedule",
+      `Schedule is missing for ${invalidTutor.tutor_name || "a selected tutor"}.`
+    );
+    return;
+  }
+
+  resetRequestFields();
+  setRequestModal(true);
+};
+
 
   const closeRequestModal = () => {
     if (requestLoading) return;
@@ -435,301 +445,363 @@ const StudentFindTutor = ({ navigation, route }) => {
   // CREATE REQUEST - MATCHES BACKEND DTO
   // =====================================================
 
-  const sendRequest = async () => {
-    if (requestLoading) return;
+  
+const sendRequest = async () => {
+  if (requestLoading) return;
 
-    try {
-      // STEP 1: Basic validation
+  try {
+    // STEP 1: Basic validation
 
-      if (!courseId) {
-        Alert.alert("Validation Error", "Course is not selected.");
+    if (!courseId) {
+      Alert.alert("Validation Error", "Course is not selected.");
+      return;
+    }
+
+    if (selectedTutors.length === 0) {
+      Alert.alert("Validation Error", "Select at least one tutor.");
+      return;
+    }
+
+    // STEP 2: Validate individual tutor schedules
+
+    const invalidTutor = selectedTutors.find(
+      (tutor) =>
+        !Number.isInteger(Number(tutor.tutor_id)) ||
+        Number(tutor.tutor_id) <= 0 ||
+        !String(tutor.day || "").trim() ||
+        !String(tutor.time || "").trim()
+    );
+
+    if (invalidTutor) {
+      Alert.alert(
+        "Invalid Schedule",
+        `Day or time is missing for ${invalidTutor.tutor_name || "a selected tutor"}.`
+      );
+      return;
+    }
+
+    // STEP 3: Learning mode
+
+    if (
+      learningMode !== "FullTime" &&
+      learningMode !== "SpecificTime"
+    ) {
+      Alert.alert("Validation Error", "Invalid learning mode.");
+      return;
+    }
+
+    // STEP 4: Learning duration
+
+    let durationValue = null;
+    let durationUnitValue = null;
+
+    if (learningMode === "SpecificTime") {
+      const parsedDuration = Number(
+        String(learningDuration).trim()
+      );
+
+      if (
+        !String(learningDuration).trim() ||
+        !Number.isFinite(parsedDuration) ||
+        parsedDuration <= 0
+      ) {
+        Alert.alert(
+          "Invalid Duration",
+          "Enter a duration greater than zero."
+        );
         return;
       }
 
-      if (selectedTutors.length === 0) {
-        Alert.alert("Validation Error", "Select at least one tutor.");
+      durationValue = parsedDuration;
+      durationUnitValue = learningDurationUnit;
+    }
+
+    // STEP 5: Individual tutor requests
+    // Preserve selected order because backend creates tutor sequence
+    // according to the order of tutor_requests.
+
+    const tutorRequests = [];
+    const uniqueTutorIds = new Set();
+
+    for (const tutor of selectedTutors) {
+      const tutorId = Number(tutor.tutor_id);
+
+      if (!Number.isInteger(tutorId) || tutorId <= 0) {
+        Alert.alert(
+          "Validation Error",
+          "Invalid tutor selected."
+        );
         return;
       }
 
-      if (!selectedRequestDay || !selectedRequestTime) {
-        Alert.alert("Validation Error", "Tutor schedule is missing.");
+      if (uniqueTutorIds.has(tutorId)) {
+        Alert.alert(
+          "Duplicate Tutor",
+          "A tutor cannot be selected more than once."
+        );
+        return;
+      }
+
+      uniqueTutorIds.add(tutorId);
+
+      tutorRequests.push({
+        tutor_id: tutorId,
+        day: String(tutor.day).trim(),
+        time: String(tutor.time).trim(),
+      });
+    }
+
+    if (tutorRequests.length === 0) {
+      Alert.alert(
+        "Validation Error",
+        "No valid tutor selected."
+      );
+      return;
+    }
+
+    // STEP 6: Course plan defaults
+
+    let requestedWeeks = null;
+    let requestedClasses = null;
+    let startDateValue = null;
+
+    if (planType === "Accelerated") {
+      requestedWeeks = Number(
+        String(requestedDurationWeeks).trim()
+      );
+
+      requestedClasses = Number(
+        String(requestedClassesPerWeek).trim()
+      );
+
+      if (
+        !Number.isInteger(requestedWeeks) ||
+        requestedWeeks <= 0
+      ) {
+        Alert.alert(
+          "Invalid Duration",
+          "Enter a valid accelerated duration in weeks."
+        );
         return;
       }
 
       if (
-        learningMode !== "FullTime" &&
-        learningMode !== "SpecificTime"
+        !Number.isInteger(requestedClasses) ||
+        requestedClasses <= 0
       ) {
-        Alert.alert("Validation Error", "Invalid learning mode.");
+        Alert.alert(
+          "Invalid Classes",
+          "Enter a valid number of classes per week."
+        );
         return;
       }
 
-      // STEP 2: Learning duration
+      // STEP 7: Validate against Admin's original plan
 
-      let durationValue = null;
-      let durationUnitValue = null;
-
-      if (learningMode === "SpecificTime") {
-        const parsedDuration = Number(
-          String(learningDuration).trim()
-        );
-
-        if (
-          !String(learningDuration).trim() ||
-          !Number.isFinite(parsedDuration) ||
-          parsedDuration <= 0
-        ) {
+      if (hasStandardPlan) {
+        if (requestedWeeks >= standardDurationWeeks) {
           Alert.alert(
-            "Invalid Duration",
-            "Enter a duration greater than zero."
+            "Invalid Accelerated Duration",
+            `Accelerated duration must be shorter than the standard duration of ${standardDurationWeeks} weeks.`
           );
           return;
         }
 
-        durationValue = parsedDuration;
-        durationUnitValue = learningDurationUnit;
-      }
+        const requestedTotal =
+          requestedWeeks * requestedClasses;
 
-      // STEP 3: Tutor IDs
-      // Preserve selected order because backend creates tutor sequence
-      // according to the order of tutor_ids.
-
-      const uniqueTutorIds = [
-        ...new Set(
-          selectedTutors
-            .map((tutor) => Number(tutor.tutor_id))
-            .filter(
-              (id) => Number.isInteger(id) && id > 0
-            )
-        ),
-      ];
-
-      if (uniqueTutorIds.length === 0) {
-        Alert.alert("Validation Error", "No valid tutor selected.");
-        return;
-      }
-
-      // STEP 4: Course plan defaults
-
-      let requestedWeeks = null;
-      let requestedClasses = null;
-      let startDateValue = null;
-
-      if (planType === "Accelerated") {
-        requestedWeeks = Number(
-          String(requestedDurationWeeks).trim()
-        );
-
-        requestedClasses = Number(
-          String(requestedClassesPerWeek).trim()
-        );
-
-        if (
-          !Number.isInteger(requestedWeeks) ||
-          requestedWeeks <= 0
-        ) {
+        if (requestedTotal !== originalTotalClasses) {
           Alert.alert(
-            "Invalid Duration",
-            "Enter a valid accelerated duration in weeks."
-          );
-          return;
-        }
-
-        if (
-          !Number.isInteger(requestedClasses) ||
-          requestedClasses <= 0
-        ) {
-          Alert.alert(
-            "Invalid Classes",
-            "Enter a valid number of classes per week."
-          );
-          return;
-        }
-
-        // STEP 5: Validate against Admin's original plan
-        if (hasStandardPlan) {
-          if (requestedWeeks >= standardDurationWeeks) {
-            Alert.alert(
-              "Invalid Accelerated Duration",
-              `Accelerated duration must be shorter than the standard duration of ${standardDurationWeeks} weeks.`
-            );
-            return;
-          }
-
-          const requestedTotal =
-            requestedWeeks * requestedClasses;
-
-          if (requestedTotal !== originalTotalClasses) {
-            Alert.alert(
-              "Invalid Course Plan",
-              `Total classes must remain equal to the Admin's original plan.\n\n` +
+            "Invalid Course Plan",
+            `Total classes must remain equal to the Admin's original plan.\n\n` +
               `Original duration: ${standardDurationWeeks} weeks\n` +
               `Original classes per week: ${standardClassesPerWeek}\n` +
               `Original total classes: ${originalTotalClasses}\n\n` +
               `Your requested total: ${requestedTotal}\n\n` +
               `Please adjust duration or classes per week.`
-            );
-            return;
-          }
-        }
-
-        // STEP 6: Start date
-        // Backend accepts nullable DateOnly and defaults to today.
-        // For accelerated plan, send a valid YYYY-MM-DD string.
-
-        const dateValidation = validateStartDate(planStartDate);
-
-        if (!dateValidation.valid) {
-          Alert.alert(
-            "Invalid Start Date",
-            dateValidation.message
           );
           return;
         }
-
-        startDateValue = dateValidation.value;
-      } else if (planType !== "Normal") {
-        Alert.alert("Validation Error", "Invalid course plan.");
-        return;
       }
 
-      // IMPORTANT:
-      // Normal plan:
-      // requested_duration_weeks = null
-      // requested_classes_per_week = null
-      // start_date = null
-      //
-      // Backend automatically uses Admin's original course settings.
+      // STEP 8: Start date
 
-      // STEP 7: EXACT REQUEST BODY
+      const dateValidation = validateStartDate(planStartDate);
 
-      const requestBody = {
-        tutor_ids: uniqueTutorIds,
-        course_id: Number(courseId),
-        day: String(selectedRequestDay).trim(),
-        time: String(selectedRequestTime).trim(),
-
-        learning_mode: learningMode,
-        learning_duration: durationValue,
-        learning_duration_unit: durationUnitValue,
-
-        plan_type: planType,
-        requested_duration_weeks: requestedWeeks,
-        requested_classes_per_week: requestedClasses,
-        start_date: startDateValue,
-      };
-
-      console.log(
-        "CREATE REQUEST BODY:",
-        JSON.stringify(requestBody, null, 2)
-      );
-
-      // STEP 8: Authentication
-
-      const token = await AsyncStorage.getItem("token");
-
-      if (!token) {
+      if (!dateValidation.valid) {
         Alert.alert(
-          "Authentication Error",
-          "Your login session has expired. Please login again."
+          "Invalid Start Date",
+          dateValidation.message
         );
         return;
       }
 
-      // STEP 9: API CALL
+      startDateValue = dateValidation.value;
+    } else if (planType !== "Normal") {
+      Alert.alert("Validation Error", "Invalid course plan.");
+      return;
+    }
 
-      setRequestLoading(true);
+    // IMPORTANT:
+    // Normal plan:
+    // requested_duration_weeks = null
+    // requested_classes_per_week = null
+    // start_date = null
+    //
+    // Backend automatically uses Admin's original course settings.
 
-      const response = await fetch(
-        `${BASE_URL}/Student/create-request`,
-        {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(requestBody),
-        }
+    // STEP 9: EXACT REQUEST BODY
+    // Matches the new CreateRequestDto.
+
+    const requestBody = {
+      course_id: Number(courseId),
+
+      // Every tutor has an individual day and time
+      tutor_requests: tutorRequests,
+
+      learning_mode: learningMode,
+      learning_duration: durationValue,
+      learning_duration_unit: durationUnitValue,
+
+      plan_type: planType,
+      requested_duration_weeks: requestedWeeks,
+      requested_classes_per_week: requestedClasses,
+      start_date: startDateValue,
+    };
+
+    console.log(
+      "CREATE REQUEST BODY:",
+      JSON.stringify(requestBody, null, 2)
+    );
+
+    // STEP 10: Authentication
+
+    const token = await AsyncStorage.getItem("token");
+
+    if (!token) {
+      Alert.alert(
+        "Authentication Error",
+        "Your login session has expired. Please login again."
       );
+      return;
+    }
 
-      const responseText = await response.text();
+    // STEP 11: API CALL
 
-      let data = {};
+    setRequestLoading(true);
 
-      try {
-        data = responseText
-          ? JSON.parse(responseText)
-          : {};
-      } catch {
-        data = {
-          message: responseText || "Unknown server response.",
-        };
+    const response = await fetch(
+      `${BASE_URL}/Student/create-request`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(requestBody),
+      }
+    );
+
+    const responseText = await response.text();
+
+    let data = {};
+
+    try {
+      data = responseText
+        ? JSON.parse(responseText)
+        : {};
+    } catch {
+      data = {
+        message: responseText || "Unknown server response.",
+      };
+    }
+
+    console.log("CREATE REQUEST STATUS:", response.status);
+
+    console.log(
+      "CREATE REQUEST RESPONSE:",
+      JSON.stringify(data, null, 2)
+    );
+
+    // STEP 12: SUCCESS RESPONSE
+
+    if (response.ok && data?.success === true) {
+      let successMessage =
+        data?.message || "Tutor request created successfully.";
+
+      successMessage +=
+        `\n\nRequest Group ID: ${data?.request_group_id ?? "N/A"}`;
+
+      successMessage +=
+        `\nRequest ID: ${data?.request_id ?? "N/A"}`;
+
+      successMessage +=
+        `\nCourse Plan ID: ${data?.plan_id ?? "N/A"}`;
+
+      successMessage +=
+        `\n\nTotal Tutors: ${data?.total_tutors ?? tutorRequests.length}`;
+
+      successMessage +=
+        `\nCurrent Tutor: #${data?.current_tutor_id ?? "N/A"}`;
+
+      successMessage +=
+        `\nTutor Sequence: ${data?.current_tutor_sequence ?? 1}`;
+
+      successMessage +=
+        `\nPlan Type: ${data?.plan_type ?? planType}`;
+
+      successMessage +=
+        `\n\nOriginal Duration: ${data?.original_duration_weeks ?? "N/A"} weeks`;
+
+      successMessage +=
+        `\nOriginal Classes/Week: ${data?.original_classes_per_week ?? "N/A"}`;
+
+      successMessage +=
+        `\nRequested Duration: ${data?.requested_duration_weeks ?? "N/A"} weeks`;
+
+      successMessage +=
+        `\nRequested Classes/Week: ${data?.requested_classes_per_week ?? "N/A"}`;
+
+      successMessage +=
+        `\nTotal Classes: ${data?.total_classes ?? "N/A"}`;
+
+      successMessage +=
+        `\nStart Date: ${data?.start_date ?? "N/A"}`;
+
+      // Show each tutor's individual schedule
+
+      const returnedTutorRequests = Array.isArray(data?.tutor_requests)
+        ? data.tutor_requests
+        : [];
+
+      if (returnedTutorRequests.length > 0) {
+        successMessage += "\n\nSelected Tutor Schedules:";
+
+        returnedTutorRequests.forEach((tutor, index) => {
+          successMessage +=
+            `\n\n${index + 1}. Tutor #${tutor.tutor_id}` +
+            `\nDay: ${tutor.day}` +
+            `\nTime: ${tutor.time}` +
+            `\nStatus: ${tutor.status}`;
+        });
       }
 
-      console.log("CREATE REQUEST STATUS:", response.status);
-      console.log(
-        "CREATE REQUEST RESPONSE:",
-        JSON.stringify(data, null, 2)
-      );
-
-      // STEP 10: SUCCESS RESPONSE
-
-      if (response.ok && data?.success !== false) {
-        let successMessage =
-          data?.message || "Tutor request created successfully.";
-
+      if (data?.response_deadline) {
         successMessage +=
-          `\n\nRequest Group ID: ${data?.request_group_id ?? "N/A"}`;
+          "\n\nThe first selected tutor has 2 minutes to accept your request.";
+      }
 
-        successMessage +=
-          `\nRequest ID: ${data?.request_id ?? "N/A"}`;
+      // Clear screen selection only after successful request.
 
-        successMessage +=
-          `\nCourse Plan ID: ${data?.plan_id ?? "N/A"}`;
+      setRequestModal(false);
+      clearSelectedTutors();
+      resetRequestFields();
 
-        successMessage +=
-          `\n\nTotal Tutors: ${data?.total_tutors ?? uniqueTutorIds.length}`;
-
-        successMessage +=
-          `\nCurrent Tutor: #${data?.current_tutor_id ?? "N/A"}`;
-
-        successMessage +=
-          `\nTutor Sequence: ${data?.current_tutor_sequence ?? 1}`;
-
-        successMessage +=
-          `\nPlan Type: ${data?.plan_type ?? planType}`;
-
-        successMessage +=
-          `\n\nOriginal Duration: ${data?.original_duration_weeks ?? "N/A"} weeks`;
-
-        successMessage +=
-          `\nOriginal Classes/Week: ${data?.original_classes_per_week ?? "N/A"}`;
-
-        successMessage +=
-          `\nRequested Duration: ${data?.requested_duration_weeks ?? "N/A"} weeks`;
-
-        successMessage +=
-          `\nRequested Classes/Week: ${data?.requested_classes_per_week ?? "N/A"}`;
-
-        successMessage +=
-          `\nTotal Classes: ${data?.total_classes ?? "N/A"}`;
-
-        successMessage +=
-          `\nStart Date: ${data?.start_date ?? "N/A"}`;
-
-        if (data?.response_deadline) {
-          successMessage +=
-            "\n\nThe first selected tutor has 2 minutes to accept your request.";
-        }
-
-        // Clear screen selection only after successful request.
-
-        setRequestModal(false);
-        clearSelectedTutors();
-        resetRequestFields();
-
-        Alert.alert("Request Sent Successfully", successMessage, [
+      Alert.alert(
+        "Request Sent Successfully",
+        successMessage,
+        [
           {
             text: "OK",
             onPress: () => {
@@ -738,64 +810,74 @@ const StudentFindTutor = ({ navigation, route }) => {
               fetchTutors(sortBy);
             },
           },
-        ]);
-
-        return;
-      }
-
-      // STEP 11: BACKEND VALIDATION ERRORS
-
-      const serverMessage =
-        data?.message ||
-        data?.error ||
-        data?.title ||
-        data?.detail ||
-        `Server returned HTTP ${response.status}.`;
-
-      let extraMessage = "";
-
-      if (data?.request_group_id) {
-        extraMessage +=
-          `\n\nExisting Request Group ID: ${data.request_group_id}`;
-      }
-
-      if (
-        Array.isArray(data?.missing_tutor_ids) &&
-        data.missing_tutor_ids.length > 0
-      ) {
-        extraMessage +=
-          `\n\nMissing Tutor IDs: ${data.missing_tutor_ids.join(", ")}`;
-      }
-
-      if (data?.original_total_classes != null) {
-        extraMessage +=
-          `\n\nOriginal Total Classes: ${data.original_total_classes}`;
-      }
-
-      if (data?.requested_total_classes != null) {
-        extraMessage +=
-          `\nRequested Total Classes: ${data.requested_total_classes}`;
-      }
-
-      if (data?.error) {
-        extraMessage += `\n\nDetails: ${data.error}`;
-      }
-
-      Alert.alert(
-        `Request Failed (${response.status})`,
-        serverMessage + extraMessage
+        ]
       );
-    } catch (error) {
-      console.log("CREATE REQUEST ERROR:", error);
 
-      Alert.alert(
-        "Request Failed",
-        error?.message || "Unable to connect to the server."
-      );
-    } finally {
-      setRequestLoading(false);
+      return;
     }
-  };
+
+    // STEP 13: BACKEND VALIDATION ERRORS
+
+    const serverMessage =
+      data?.message ||
+      data?.error ||
+      data?.title ||
+      data?.detail ||
+      `Server returned HTTP ${response.status}.`;
+
+    let extraMessage = "";
+
+    if (data?.request_group_id) {
+      extraMessage +=
+        `\n\nExisting Request Group ID: ${data.request_group_id}`;
+    }
+
+    if (
+      Array.isArray(data?.missing_tutor_ids) &&
+      data.missing_tutor_ids.length > 0
+    ) {
+      extraMessage +=
+        `\n\nMissing Tutor IDs: ${data.missing_tutor_ids.join(", ")}`;
+    }
+
+    if (
+      Array.isArray(data?.duplicate_tutor_ids) &&
+      data.duplicate_tutor_ids.length > 0
+    ) {
+      extraMessage +=
+        `\n\nDuplicate Tutor IDs: ${data.duplicate_tutor_ids.join(", ")}`;
+    }
+
+    if (data?.original_total_classes != null) {
+      extraMessage +=
+        `\n\nOriginal Total Classes: ${data.original_total_classes}`;
+    }
+
+    if (data?.requested_total_classes != null) {
+      extraMessage +=
+        `\nRequested Total Classes: ${data.requested_total_classes}`;
+    }
+
+    if (data?.error) {
+      extraMessage += `\n\nDetails: ${data.error}`;
+    }
+
+    Alert.alert(
+      `Request Failed (${response.status})`,
+      serverMessage + extraMessage
+    );
+  } catch (error) {
+    console.log("CREATE REQUEST ERROR:", error);
+
+    Alert.alert(
+      "Request Failed",
+      error?.message || "Unable to connect to the server."
+    );
+  } finally {
+    setRequestLoading(false);
+  }
+};
+
 
   // =====================================================
   // FLATTEN TUTOR RESPONSE
@@ -1298,7 +1380,7 @@ const StudentFindTutor = ({ navigation, route }) => {
             </Text>
 
             <Text style={styles.mutedText}>
-              {selectedRequestDay} • {selectedRequestTime}
+              Individual schedules selected
             </Text>
           </View>
 
@@ -1318,6 +1400,7 @@ const StudentFindTutor = ({ navigation, route }) => {
           </TouchableOpacity>
         </View>
       )}
+
 
       {/* TUTOR LIST */}
 
@@ -1389,34 +1472,82 @@ const StudentFindTutor = ({ navigation, route }) => {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* SELECTED TUTORS */}
+              
+            {/* SELECTED TUTORS */}
 
-              <Text style={styles.fieldLabel}>
-                Selected Tutors
-              </Text>
+            <Text style={styles.fieldLabel}>
+              Selected Tutors & Individual Schedules
+            </Text>
 
-              {selectedTutors.map((tutor, index) => (
-                <View
-                  key={`${tutor.tutor_id}-${index}`}
-                  style={styles.selectedTutorRow}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.teacherName}>
-                      {tutor.tutor_name}
+            {selectedTutors.map((tutor, index) => (
+              <View
+                key={`${tutor.tutor_id}-${index}`}
+                style={styles.selectedTutorRow}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.teacherName}>
+                    {index + 1}. {tutor.tutor_name}
+                  </Text>
+
+                  <Text style={styles.mutedText}>
+                    {tutor.institute || "Institute unavailable"}
+                  </Text>
+
+                  <View style={{ marginTop: 6 }}>
+                    <Text style={styles.infoText}>
+                      Day: {tutor.day}
                     </Text>
-                    <Text style={styles.mutedText}>
-                      {tutor.institute || "Institute unavailable"}
+
+                    <Text style={styles.infoText}>
+                      Time: {tutor.time}
                     </Text>
                   </View>
-
-                  <TouchableOpacity
-                    disabled={requestLoading}
-                    onPress={() => toggleTutorSelection(tutor)}
-                  >
-                    <Icon name="close" size={20} color="#64748B" />
-                  </TouchableOpacity>
                 </View>
-              ))}
+
+                <TouchableOpacity
+                  disabled={requestLoading}
+                  onPress={() => toggleTutorSelection(tutor)}
+                >
+                  <Icon name="close" size={20} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            {/* INDIVIDUAL SCHEDULE NOTICE */}
+
+            <View style={styles.summaryCard}>
+              <Text style={styles.fieldLabel}>
+                Request Queue
+              </Text>
+
+              <Text style={styles.infoText}>
+                Total selected tutors: {selectedTutors.length}
+              </Text>
+
+              <Text style={styles.infoText}>
+                First tutor: {selectedTutors[0]?.tutor_name || "N/A"}
+              </Text>
+
+              <Text style={styles.infoText}>
+                Each tutor receives their own selected day and time.
+              </Text>
+            </View>
+
+            <View style={styles.notice}>
+              <Icon
+                name="info-outline"
+                size={19}
+                color={PRIMARY_COLOR}
+              />
+
+              <Text style={styles.noticeText}>
+                The first selected tutor receives your request first.
+                If they reject or do not accept within 2 minutes,
+                the request moves to the next selected tutor.
+                Each tutor keeps their own selected schedule.
+              </Text>
+            </View>
+
 
               {/* SLOT */}
 

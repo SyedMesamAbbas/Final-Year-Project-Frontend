@@ -128,6 +128,10 @@ CREATE TABLE Student_Course (
     grade VARCHAR(10), 
     preferred_language_id INT NULL,
     FOREIGN KEY (preferred_language_id) REFERENCES Programming_Language(language_id),
+    selected_plan_type VARCHAR(20) NULL,
+    selected_duration_weeks INT NULL,
+    selected_classes_per_week INT NULL,
+    selected_total_classes INT NULL,
 
     PRIMARY KEY (student_id, course_id),
     FOREIGN KEY (course_id) REFERENCES Course(course_id)
@@ -660,6 +664,26 @@ CREATE TABLE Course_Code
         UNIQUE (institute, course_code, program)
 );
 
+CREATE TABLE Request_Slot
+(
+    request_slot_id INT PRIMARY KEY IDENTITY(1,1),
+
+    request_id INT NOT NULL,
+
+    day VARCHAR(20) NOT NULL,
+
+    start_time TIME NOT NULL,
+
+    end_time TIME NOT NULL,
+
+    created_date DATETIME DEFAULT GETDATE(),
+
+    FOREIGN KEY (request_id)
+        REFERENCES Request(request_id),
+
+    CHECK (start_time < end_time)
+);
+
 
 -- ==========================================
 -- 11. USEFUL SEARCH INDEXES
@@ -807,7 +831,12 @@ Update Request set Time='10:00-11:00 am' where request_id in (3037,3038)
 
 
 
-
+ALTER TABLE Student_Course
+ADD
+    selected_plan_type VARCHAR(20) NULL,
+    selected_duration_weeks INT NULL,
+    selected_classes_per_week INT NULL,
+    selected_total_classes INT NULL;
 
 
 
