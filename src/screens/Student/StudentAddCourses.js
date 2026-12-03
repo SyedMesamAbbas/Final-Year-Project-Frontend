@@ -47,6 +47,13 @@ const StudentAddCourses = ({ navigation }) => {
 
   const [loading, setLoading] = useState(false);
   const [addingId, setAddingId] = useState(null);
+  const [planCourse, setPlanCourse] = useState(null);
+  const [chosenPlan, setChosenPlan] = useState(null);
+  const coursePlans = [
+    { key: "normal", title: "Normal", description: "16 weeks · 1 class per week" },
+    { key: "fast8", title: "Fast track", description: "8 weeks · 2 classes per week" },
+    { key: "fast4", title: "Fast track", description: "4 weeks · 4 classes per week" },
+  ];
 
   // =====================================================
   // UPLOAD COURSE CONTENT
@@ -385,7 +392,8 @@ const StudentAddCourses = ({ navigation }) => {
   // ADD COURSE
   // =====================================================
 
-  const addCourse = async (course) => {
+  const addCourse = async (course, planKey) => {
+    if (!planKey) { Alert.alert("Choose a plan", "Select a course plan before enrolling."); return; }
     if (!course?.course_id) {
       Alert.alert("Error", "Invalid course information.");
       return;
@@ -410,6 +418,7 @@ const StudentAddCourses = ({ navigation }) => {
         },
         body: JSON.stringify({
           courseIds: [course.course_id],
+          planKey,
         }),
       });
 
@@ -418,6 +427,8 @@ const StudentAddCourses = ({ navigation }) => {
       console.log("ADD COURSE RESPONSE:", data);
 
       if (res.ok) {
+        setPlanCourse(null);
+        setChosenPlan(null);
         setSelectedCourse(course);
 
         setContentTitle("");
@@ -842,6 +853,33 @@ const StudentAddCourses = ({ navigation }) => {
 
         <View style={{ width: 40 }} />
       </View>
+      <Modal visible={!!planCourse} transparent animationType="fade"
+        onRequestClose={() => { if (!addingId) setPlanCourse(null); }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 22 }}>
+          <View style={{ backgroundColor: "white", borderRadius: 16, padding: 20 }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: "#1E293B" }}>Choose your course plan</Text>
+            <Text style={{ color: "#64748B", marginTop: 5, marginBottom: 14 }}>{planCourse?.course_name} · 16 classes total</Text>
+            {coursePlans.map(plan => (
+              <TouchableOpacity key={plan.key} disabled={!!addingId}
+                onPress={() => setChosenPlan(plan.key)}
+                accessibilityRole="radio" accessibilityState={{ checked: chosenPlan === plan.key }}
+                style={{ borderWidth: 2, borderColor: chosenPlan === plan.key ? PRIMARY : "#E2E8F0", borderRadius: 10, padding: 12, marginBottom: 9 }}>
+                <Text style={{ color: "#1E293B", fontWeight: "700" }}>{plan.title}</Text>
+                <Text style={{ color: "#475569", marginTop: 3 }}>{plan.description}</Text>
+              </TouchableOpacity>
+            ))}
+            <Text style={{ color: "#64748B", fontSize: 12, marginBottom: 12 }}>Your tutor and you must have enough matching weekly availability.</Text>
+            <TouchableOpacity disabled={!chosenPlan || !!addingId}
+              onPress={() => addCourse(planCourse, chosenPlan)}
+              style={{ backgroundColor: PRIMARY, borderRadius: 10, padding: 13, alignItems: "center", opacity: !chosenPlan || addingId ? 0.5 : 1 }}>
+              {addingId ? <ActivityIndicator color="white" /> : <Text style={{ color: "white", fontWeight: "700" }}>Enroll</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity disabled={!!addingId} onPress={() => setPlanCourse(null)} style={{ padding: 12, alignItems: "center" }}>
+              <Text style={{ color: "#64748B" }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* MAIN CONTENT */}
 
@@ -896,6 +934,9 @@ const StudentAddCourses = ({ navigation }) => {
                           </Text>
                         </View>
 
+                        <Text style={styles.tapContentText}>
+                          {course.selected_plan_type === "Accelerated" ? "Fast track" : "Normal"}: {course.selected_duration_weeks} weeks · {course.selected_classes_per_week} class(es)/week
+                        </Text>
                         <Text style={styles.tapContentText}>
                           Tap to view course content
                         </Text>
@@ -1035,7 +1076,7 @@ const StudentAddCourses = ({ navigation }) => {
                             style={styles.addBtn}
                             activeOpacity={0.8}
                             disabled={addingId === course.course_id}
-                            onPress={() => addCourse(course)}
+                            onPress={() => { setChosenPlan(null); setPlanCourse(course); }}
                           >
                             {addingId === course.course_id ? (
                               <ActivityIndicator
@@ -2260,6 +2301,17 @@ const styles = StyleSheet.create({
 
 
 
+
+
+
+
+
+
+
+
+
+
+
 // import React, { useEffect, useState } from "react";
 // import {
 //   View,
@@ -2282,10 +2334,18 @@ const styles = StyleSheet.create({
 // import AsyncStorage from "@react-native-async-storage/async-storage";
 // import ReactNativeBlobUtil from "react-native-blob-util";
 
-// import {pick,types,keepLocalCopy,isErrorWithCode,errorCodes,} from "@react-native-documents/picker";
+// import {
+//   pick,
+//   types,
+//   keepLocalCopy,
+//   isErrorWithCode,
+//   errorCodes,
+// } from "@react-native-documents/picker";
 
 // import colors from "../utils/colors";
 // import { BASE_URL } from "../../config/api";
+
+// const PRIMARY = colors.primary || "#1E8E7E";
 
 // const StudentAddCourses = ({ navigation }) => {
 //   // =====================================================
@@ -2302,7 +2362,7 @@ const styles = StyleSheet.create({
 //   const [addingId, setAddingId] = useState(null);
 
 //   // =====================================================
-//   // UPLOAD CONTENT
+//   // UPLOAD COURSE CONTENT
 //   // =====================================================
 
 //   const [showContentModal, setShowContentModal] = useState(false);
@@ -2311,11 +2371,10 @@ const styles = StyleSheet.create({
 //   const [contentTitle, setContentTitle] = useState("");
 //   const [contentDescription, setContentDescription] = useState("");
 //   const [selectedFile, setSelectedFile] = useState(null);
-
 //   const [uploadingContent, setUploadingContent] = useState(false);
 
 //   // =====================================================
-//   // FETCH CONTENT
+//   // VIEW COURSE CONTENT
 //   // =====================================================
 
 //   const [showCourseContentModal, setShowCourseContentModal] =
@@ -2334,65 +2393,96 @@ const styles = StyleSheet.create({
 //   }, []);
 
 //   // =====================================================
-//   // GET MY COURSES
+//   // FETCH MY COURSES
 //   // =====================================================
 
 //   const fetchMyCourses = async () => {
-//     setLoading(true);
-
 //     try {
+//       setLoading(true);
+
 //       const token = await AsyncStorage.getItem("token");
 
 //       if (!token) {
-//         Alert.alert(
-//           "Login Required",
-//           "Your login session has expired."
-//         );
+//         Alert.alert("Login Required", "Your login session has expired.");
 //         return;
 //       }
 
-//       const res = await fetch(`${BASE_URL}/Student/my-courses-for-student-add-courses`, {
-//         method: "GET",
-//         headers: {
-//           Authorization: `Bearer ${token}`,
-//           Accept: "application/json",
-//         },
-//       });
+//       const res = await fetch(
+//         `${BASE_URL}/Student/my-courses-for-student-add-courses`,
+//         {
+//           method: "GET",
+//           headers: {
+//             Authorization: `Bearer ${token}`,
+//             Accept: "application/json",
+//           },
+//         }
+//       );
 
 //       const data = await res.json();
 
-//       console.log("MY COURSES:", data);
+//       console.log("MY COURSES RESPONSE:", data);
 
 //       if (res.ok) {
-//         const courses =
-//           Array.isArray(data)
-//             ? data
-//             : Array.isArray(data?.data)
-//             ? data.data
-//             : [];
+//         const courses = Array.isArray(data)
+//           ? data
+//           : Array.isArray(data?.data)
+//           ? data.data
+//           : [];
 
 //         setMyCourses(courses);
 //       } else {
-//         console.log("My Courses Error:", data);
+//         Alert.alert(
+//           "Error",
+//           data?.message || "Unable to fetch your courses."
+//         );
 //       }
 //     } catch (error) {
-//       console.log("Fetch My Courses Error:", error);
+//       console.log("FETCH MY COURSES ERROR:", error);
+//       Alert.alert("Network Error", "Unable to connect to server.");
 //     } finally {
 //       setLoading(false);
 //     }
 //   };
 
 //   // =====================================================
-//   // GET ALL COURSES
+//   // OPEN COURSE CATALOG
 //   // =====================================================
 
-//   const fetchAllCourses = async () => {
-//     setLoading(true);
+//   const openCourseCatalog = () => {
+//     setSearchQuery("");
+//     setAvailableCourses([]);
+//     setShowCourses(true);
+//   };
 
+//   // =====================================================
+//   // FETCH COURSES FROM BACKEND
+//   // Backend:
+//   // GET /Student/all-courses?search=courseNameOrCode
+//   // =====================================================
+
+//   const fetchAllCourses = async (search = "") => {
 //     try {
+//       setLoading(true);
+
 //       const token = await AsyncStorage.getItem("token");
 
-//       const res = await fetch(`${BASE_URL}/Student/all-courses`, {
+//       if (!token) {
+//         Alert.alert("Login Required", "Your login session has expired.");
+//         setShowCourses(false);
+//         return;
+//       }
+
+//       const trimmedSearch = search.trim();
+
+//       const url = trimmedSearch
+//         ? `${BASE_URL}/Student/all-courses?search=${encodeURIComponent(
+//             trimmedSearch
+//           )}`
+//         : `${BASE_URL}/Student/all-courses`;
+
+//       console.log("FETCH ALL COURSES URL:", url);
+
+//       const res = await fetch(url, {
 //         method: "GET",
 //         headers: {
 //           Authorization: `Bearer ${token}`,
@@ -2400,53 +2490,81 @@ const styles = StyleSheet.create({
 //         },
 //       });
 
-//       const data = await res.json();
+//       const responseData = await res.json();
 
-//       console.log("ALL COURSES:", data);
+//       console.log("ALL COURSES RESPONSE:", responseData);
 
-//       if (res.ok) {
-//         setAvailableCourses(
-//           Array.isArray(data)
-//             ? data
-//             : Array.isArray(data?.data)
-//             ? data.data
-//             : []
-//         );
+//       if (res.ok && responseData?.success !== false) {
+//         // New backend response:
+//         // {
+//         //   success: true,
+//         //   message: "...",
+//         //   total: 2,
+//         //   data: [...]
+//         // }
 
-//         setShowCourses(true);
+//         const courses = Array.isArray(responseData?.data)
+//           ? responseData.data
+//           : Array.isArray(responseData)
+//           ? responseData
+//           : [];
+
+//         setAvailableCourses(courses);
 //       } else {
+//         setAvailableCourses([]);
+
 //         Alert.alert(
 //           "Error",
-//           data?.message || "Unable to load courses."
+//           responseData?.message || "Unable to load courses."
 //         );
 //       }
 //     } catch (error) {
-//       console.log("Fetch All Courses Error:", error);
+//       console.log("FETCH ALL COURSES ERROR:", error);
 
-//       Alert.alert(
-//         "Error",
-//         "Unable to connect to server."
-//       );
+//       setAvailableCourses([]);
+
+//       Alert.alert("Network Error", "Unable to connect to server.");
 //     } finally {
 //       setLoading(false);
 //     }
 //   };
 
 //   // =====================================================
+//   // SERVER SEARCH WITH DEBOUNCE
+//   // Search by course name OR course code
+//   // =====================================================
+
+//   useEffect(() => {
+//     if (!showCourses) {
+//       return;
+//     }
+
+//     const timer = setTimeout(() => {
+//       fetchAllCourses(searchQuery);
+//     }, 400);
+
+//     return () => clearTimeout(timer);
+//   }, [searchQuery, showCourses]);
+
+//   // =====================================================
+//   // COURSE CODES DISPLAY
+//   // =====================================================
+
+//   const getCourseCodes = (course) => {
+//     if (!Array.isArray(course?.course_codes)) {
+//       return [];
+//     }
+
+//     return course.course_codes;
+//   };
+
 //   // =====================================================
 //   // FETCH COURSE CONTENT
-//   // =====================================================
-//   // GET:
-//   // /Student/my-course-content/{courseId}
-//   // =====================================================
 //   // =====================================================
 
 //   const fetchCourseContent = async (course) => {
 //     if (!course?.course_id) {
-//       Alert.alert(
-//         "Error",
-//         "Course information is missing."
-//       );
+//       Alert.alert("Error", "Course information is missing.");
 //       return;
 //     }
 
@@ -2459,23 +2577,12 @@ const styles = StyleSheet.create({
 //       const token = await AsyncStorage.getItem("token");
 
 //       if (!token) {
-//         Alert.alert(
-//           "Login Required",
-//           "Your login session has expired."
-//         );
-
+//         Alert.alert("Login Required", "Your login session has expired.");
 //         setShowCourseContentModal(false);
 //         return;
 //       }
 
-//       const url =
-//         `${BASE_URL}/Student/my-course-content/${course.course_id}`;
-
-//       console.log("=================================");
-//       console.log("FETCH COURSE CONTENT");
-//       console.log("COURSE ID:", course.course_id);
-//       console.log("URL:", url);
-//       console.log("=================================");
+//       const url = `${BASE_URL}/Student/my-course-content/${course.course_id}`;
 
 //       const res = await fetch(url, {
 //         method: "GET",
@@ -2490,12 +2597,11 @@ const styles = StyleSheet.create({
 //       console.log("COURSE CONTENT RESPONSE:", data);
 
 //       if (res.ok) {
-//         const content =
-//           Array.isArray(data)
-//             ? data
-//             : Array.isArray(data?.data)
-//             ? data.data
-//             : [];
+//         const content = Array.isArray(data)
+//           ? data
+//           : Array.isArray(data?.data)
+//           ? data.data
+//           : [];
 
 //         setCourseContent(content);
 //       } else {
@@ -2503,16 +2609,11 @@ const styles = StyleSheet.create({
 
 //         Alert.alert(
 //           "Error",
-//           data?.message ||
-//             "Unable to fetch course content."
+//           data?.message || "Unable to fetch course content."
 //         );
 //       }
 //     } catch (error) {
-//       console.log(
-//         "FETCH COURSE CONTENT ERROR:",
-//         error
-//       );
-
+//       console.log("FETCH COURSE CONTENT ERROR:", error);
 //       setCourseContent([]);
 
 //       Alert.alert(
@@ -2529,11 +2630,8 @@ const styles = StyleSheet.create({
 //   // =====================================================
 
 //   const getFileUrl = (filePath) => {
-//     if (!filePath) {
-//       return null;
-//     }
+//     if (!filePath) return null;
 
-//     // Already complete URL
 //     if (
 //       filePath.startsWith("http://") ||
 //       filePath.startsWith("https://")
@@ -2541,16 +2639,8 @@ const styles = StyleSheet.create({
 //       return filePath;
 //     }
 
-//     let cleanPath = filePath;
-
-//     // Remove leading slash
-//     cleanPath = cleanPath.replace(/^\/+/, "");
-
-//     // If path is like uploads/course-content/file.pdf
-//     // create URL from server root instead of /api
-//     let serverRoot = BASE_URL;
-
-//     serverRoot = serverRoot.replace(/\/api\/?$/i, "");
+//     const cleanPath = filePath.replace(/^\/+/, "");
+//     const serverRoot = BASE_URL.replace(/\/api\/?$/i, "");
 
 //     return `${serverRoot}/${cleanPath}`;
 //   };
@@ -2564,26 +2654,14 @@ const styles = StyleSheet.create({
 //       const filePath = content?.file_path;
 
 //       if (!filePath) {
-//         Alert.alert(
-//           "File Not Found",
-//           "File path is not available."
-//         );
+//         Alert.alert("File Not Found", "File path is not available.");
 //         return;
 //       }
 
 //       const fileUrl = getFileUrl(filePath);
 
-//       console.log("=================================");
-//       console.log("OPEN COURSE CONTENT FILE");
-//       console.log("FILE PATH:", filePath);
-//       console.log("FILE URL:", fileUrl);
-//       console.log("=================================");
-
 //       if (!fileUrl) {
-//         Alert.alert(
-//           "File Error",
-//           "Unable to create file URL."
-//         );
+//         Alert.alert("File Error", "Unable to create file URL.");
 //         return;
 //       }
 
@@ -2599,26 +2677,17 @@ const styles = StyleSheet.create({
 
 //       await Linking.openURL(fileUrl);
 //     } catch (error) {
-//       console.log(
-//         "OPEN FILE ERROR:",
-//         error
-//       );
-
-//       Alert.alert(
-//         "File Error",
-//         "Unable to open course content file."
-//       );
+//       console.log("OPEN FILE ERROR:", error);
+//       Alert.alert("File Error", "Unable to open course content file.");
 //     }
 //   };
 
 //   // =====================================================
-//   // CLOSE FETCH CONTENT MODAL
+//   // CLOSE COURSE CONTENT MODAL
 //   // =====================================================
 
 //   const closeCourseContentModal = () => {
-//     if (loadingCourseContent) {
-//       return;
-//     }
+//     if (loadingCourseContent) return;
 
 //     setShowCourseContentModal(false);
 //     setSelectedContentCourse(null);
@@ -2631,39 +2700,35 @@ const styles = StyleSheet.create({
 
 //   const addCourse = async (course) => {
 //     if (!course?.course_id) {
-//       Alert.alert(
-//         "Error",
-//         "Invalid course information."
-//       );
+//       Alert.alert("Error", "Invalid course information.");
 //       return;
 //     }
 
-//     setAddingId(course.course_id);
-
 //     try {
+//       setAddingId(course.course_id);
+
 //       const token = await AsyncStorage.getItem("token");
 
-//       const res = await fetch(
-//         `${BASE_URL}/Student/add-courses`,
-//         {
-//           method: "POST",
-//           headers: {
-//             "Content-Type": "application/json",
-//             Authorization: `Bearer ${token}`,
-//             Accept: "application/json",
-//           },
-//           body: JSON.stringify({
-//             courseIds: [course.course_id],
-//           }),
-//         }
-//       );
+//       if (!token) {
+//         Alert.alert("Login Required", "Your login session has expired.");
+//         return;
+//       }
+
+//       const res = await fetch(`${BASE_URL}/Student/add-courses`, {
+//         method: "POST",
+//         headers: {
+//           "Content-Type": "application/json",
+//           Authorization: `Bearer ${token}`,
+//           Accept: "application/json",
+//         },
+//         body: JSON.stringify({
+//           courseIds: [course.course_id],
+//         }),
+//       });
 
 //       const data = await res.json();
 
-//       console.log(
-//         "Add Course Response:",
-//         data
-//       );
+//       console.log("ADD COURSE RESPONSE:", data);
 
 //       if (res.ok) {
 //         setSelectedCourse(course);
@@ -2682,20 +2747,12 @@ const styles = StyleSheet.create({
 //       } else {
 //         Alert.alert(
 //           "Error",
-//           data?.message ||
-//             "Unable to add course."
+//           data?.message || "Unable to add course."
 //         );
 //       }
 //     } catch (error) {
-//       console.log(
-//         "Add Course Error:",
-//         error
-//       );
-
-//       Alert.alert(
-//         "Error",
-//         "Unable to connect to server."
-//       );
+//       console.log("ADD COURSE ERROR:", error);
+//       Alert.alert("Error", "Unable to connect to server.");
 //     } finally {
 //       setAddingId(null);
 //     }
@@ -2706,207 +2763,100 @@ const styles = StyleSheet.create({
 //   // =====================================================
 
 //   const getMimeTypeFromFileName = (fileName) => {
-//     if (!fileName) {
-//       return "application/octet-stream";
-//     }
+//     if (!fileName) return "application/octet-stream";
 
-//     const extension =
-//       fileName
-//         .split(".")
-//         .pop()
-//         ?.toLowerCase();
+//     const extension = fileName.split(".").pop()?.toLowerCase();
 
 //     switch (extension) {
 //       case "pdf":
 //         return "application/pdf";
-
 //       case "doc":
 //         return "application/msword";
-
 //       case "docx":
 //         return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
 //       case "jpg":
 //       case "jpeg":
 //         return "image/jpeg";
-
 //       case "png":
 //         return "image/png";
-
 //       default:
 //         return "application/octet-stream";
 //     }
 //   };
 
 //   // =====================================================
-//   // PICK COURSE CONTENT
+//   // PICK COURSE CONTENT FILE
 //   // =====================================================
 
 //   const pickCourseContent = async () => {
 //     try {
 //       const results = await pick({
-//         type: [
-//           types.pdf,
-//           types.doc,
-//           types.docx,
-//           types.images,
-//         ],
+//         type: [types.pdf, types.doc, types.docx, types.images],
 //         allowMultiSelection: false,
 //         allowVirtualFiles: false,
 //       });
 
-//       if (!results || results.length === 0) {
-//         return;
-//       }
+//       if (!results || results.length === 0) return;
 
 //       const file = results[0];
 
-//       console.log(
-//         "================================="
-//       );
-//       console.log(
-//         "SELECTED FILE"
-//       );
-//       console.log(
-//         "NAME:",
-//         file.name
-//       );
-//       console.log(
-//         "URI:",
-//         file.uri
-//       );
-//       console.log(
-//         "TYPE:",
-//         file.type
-//       );
-//       console.log(
-//         "SIZE:",
-//         file.size
-//       );
-//       console.log(
-//         "================================="
-//       );
-
 //       if (!file.uri) {
+//         Alert.alert("File Error", "Selected file does not have a valid URI.");
+//         return;
+//       }
+
+//       const fileName = file.name || `course_content_${Date.now()}`;
+
+//       const copyResults = await keepLocalCopy({
+//         files: [
+//           {
+//             uri: file.uri,
+//             fileName,
+//           },
+//         ],
+//         destination: "cachesDirectory",
+//       });
+
+//       const copyResult = copyResults?.[0];
+
+//       if (!copyResult || copyResult.status !== "success") {
 //         Alert.alert(
 //           "File Error",
-//           "Selected file does not have a valid URI."
+//           copyResult?.copyError || "Unable to prepare selected file."
 //         );
 //         return;
 //       }
 
-//       const copyResults =
-//         await keepLocalCopy({
-//           files: [
-//             {
-//               uri: file.uri,
-//               fileName:
-//                 file.name ||
-//                 `course_content_${Date.now()}`,
-//             },
-//           ],
-//           destination:
-//             "cachesDirectory",
-//         });
-
-//       console.log(
-//         "COPY RESULT:",
-//         JSON.stringify(
-//           copyResults,
-//           null,
-//           2
-//         )
-//       );
-
-//       const copyResult =
-//         copyResults?.[0];
-
-//       if (!copyResult) {
-//         Alert.alert(
-//           "File Error",
-//           "Unable to prepare selected file."
-//         );
-//         return;
-//       }
-
-//       if (
-//         copyResult.status !==
-//         "success"
-//       ) {
-//         Alert.alert(
-//           "File Error",
-//           copyResult.copyError ||
-//             "Unable to prepare selected file."
-//         );
-//         return;
-//       }
-
-//       const localUri =
-//         copyResult.localUri;
+//       const localUri = copyResult.localUri;
 
 //       if (!localUri) {
-//         Alert.alert(
-//           "File Error",
-//           "Local file URI is missing."
-//         );
+//         Alert.alert("File Error", "Local file URI is missing.");
 //         return;
 //       }
-
-//       const fileName =
-//         file.name ||
-//         `course_content_${Date.now()}.jpg`;
-
-//       const mimeType =
-//         file.type ||
-//         getMimeTypeFromFileName(
-//           fileName
-//         );
 
 //       const preparedFile = {
 //         uri: localUri,
 //         name: fileName,
-//         type: mimeType,
+//         type: file.type || getMimeTypeFromFileName(fileName),
 //         size: file.size || 0,
 //       };
 
-//       console.log(
-//         "PREPARED FILE:",
-//         JSON.stringify(
-//           preparedFile,
-//           null,
-//           2
-//         )
-//       );
+//       setSelectedFile(preparedFile);
 
-//       setSelectedFile(
-//         preparedFile
-//       );
-
-//       Alert.alert(
-//         "File Selected",
-//         fileName
-//       );
+//       Alert.alert("File Selected", fileName);
 //     } catch (error) {
 //       if (
 //         isErrorWithCode(error) &&
-//         error.code ===
-//           errorCodes.OPERATION_CANCELED
+//         error.code === errorCodes.OPERATION_CANCELED
 //       ) {
-//         console.log(
-//           "File picker cancelled."
-//         );
 //         return;
 //       }
 
-//       console.log(
-//         "FILE PICKER ERROR:",
-//         error
-//       );
+//       console.log("FILE PICKER ERROR:", error);
 
 //       Alert.alert(
 //         "File Error",
-//         error?.message ||
-//           "Unable to select file."
+//         error?.message || "Unable to select file."
 //       );
 //     }
 //   };
@@ -2917,18 +2867,12 @@ const styles = StyleSheet.create({
 
 //   const uploadCourseContent = async () => {
 //     if (!selectedCourse?.course_id) {
-//       Alert.alert(
-//         "Error",
-//         "Course information is missing."
-//       );
+//       Alert.alert("Error", "Course information is missing.");
 //       return;
 //     }
 
 //     if (!contentTitle.trim()) {
-//       Alert.alert(
-//         "Required",
-//         "Please enter Course Content title."
-//       );
+//       Alert.alert("Required", "Please enter Course Content title.");
 //       return;
 //     }
 
@@ -2940,10 +2884,7 @@ const styles = StyleSheet.create({
 //       return;
 //     }
 
-//     const token =
-//       await AsyncStorage.getItem(
-//         "token"
-//       );
+//     const token = await AsyncStorage.getItem("token");
 
 //     if (!token) {
 //       Alert.alert(
@@ -2956,165 +2897,71 @@ const styles = StyleSheet.create({
 //     setUploadingContent(true);
 
 //     try {
-//       const uploadUrl =
-//         `${BASE_URL}/Student/upload-course-content`;
+//       const uploadUrl = `${BASE_URL}/Student/upload-course-content`;
 
-//       console.log(
-//         "================================="
-//       );
-//       console.log(
-//         "STARTING BLOB COURSE CONTENT UPLOAD"
-//       );
-//       console.log(
-//         "URL:",
-//         uploadUrl
-//       );
-//       console.log(
-//         "COURSE ID:",
-//         selectedCourse.course_id
-//       );
-//       console.log(
-//         "TITLE:",
-//         contentTitle.trim()
-//       );
-//       console.log(
-//         "DESCRIPTION:",
-//         contentDescription.trim()
-//       );
-//       console.log(
-//         "FILE URI:",
-//         selectedFile.uri
-//       );
-//       console.log(
-//         "FILE NAME:",
-//         selectedFile.name
-//       );
-//       console.log(
-//         "FILE TYPE:",
-//         selectedFile.type
-//       );
-//       console.log(
-//         "================================="
-//       );
+//       const filePath = selectedFile.uri.startsWith("file://")
+//         ? selectedFile.uri.replace("file://", "")
+//         : selectedFile.uri;
 
-//       const filePath =
-//         selectedFile.uri.startsWith(
-//           "file://"
-//         )
-//           ? selectedFile.uri.replace(
-//               "file://",
-//               ""
-//             )
-//           : selectedFile.uri;
-
-//       const response =
-//         await ReactNativeBlobUtil.fetch(
-//           "POST",
-//           uploadUrl,
+//       const response = await ReactNativeBlobUtil.fetch(
+//         "POST",
+//         uploadUrl,
+//         {
+//           Authorization: `Bearer ${token}`,
+//           Accept: "application/json",
+//           "Content-Type": "multipart/form-data",
+//         },
+//         [
 //           {
-//             Authorization:
-//               `Bearer ${token}`,
-//             Accept:
-//               "application/json",
-//             "Content-Type":
-//               "multipart/form-data",
+//             name: "course_id",
+//             data: String(selectedCourse.course_id),
 //           },
-//           [
-//             {
-//               name: "course_id",
-//               data: String(
-//                 selectedCourse.course_id
-//               ),
-//             },
-//             {
-//               name: "title",
-//               data:
-//                 contentTitle.trim(),
-//             },
-//             {
-//               name: "description",
-//               data:
-//                 contentDescription.trim(),
-//             },
-//             {
-//               name: "file",
-//               filename:
-//                 selectedFile.name ||
-//                 "course_content.jpg",
-//               type:
-//                 selectedFile.type ||
-//                 "image/jpeg",
-//               data:
-//                 ReactNativeBlobUtil.wrap(
-//                   filePath
-//                 ),
-//             },
-//           ]
-//         );
-
-//       const status =
-//         response.info().status;
-
-//       console.log(
-//         "UPLOAD STATUS:",
-//         status
+//           {
+//             name: "title",
+//             data: contentTitle.trim(),
+//           },
+//           {
+//             name: "description",
+//             data: contentDescription.trim(),
+//           },
+//           {
+//             name: "file",
+//             filename: selectedFile.name || "course_content.jpg",
+//             type: selectedFile.type || "image/jpeg",
+//             data: ReactNativeBlobUtil.wrap(filePath),
+//           },
+//         ]
 //       );
 
-//       console.log(
-//         "UPLOAD RESPONSE:",
-//         response.data
-//       );
+//       const status = response.info().status;
 
 //       let data = {};
 
 //       try {
-//         data = response.data
-//           ? JSON.parse(
-//               response.data
-//             )
-//           : {};
+//         data = response.data ? JSON.parse(response.data) : {};
 //       } catch (error) {
-//         console.log(
-//           "JSON PARSE ERROR:",
-//           error
-//         );
+//         console.log("UPLOAD JSON PARSE ERROR:", error);
 //       }
 
-//       if (
-//         status >= 200 &&
-//         status < 300
-//       ) {
+//       console.log("UPLOAD STATUS:", status);
+//       console.log("UPLOAD RESPONSE:", data);
+
+//       if (status >= 200 && status < 300) {
 //         Alert.alert(
 //           "Success",
-//           data?.message ||
-//             "Course content uploaded successfully.",
+//           data?.message || "Course content uploaded successfully.",
 //           [
 //             {
 //               text: "OK",
-//               onPress:
-//                 async () => {
-//                   setShowContentModal(
-//                     false
-//                   );
+//               onPress: async () => {
+//                 setShowContentModal(false);
+//                 setSelectedCourse(null);
+//                 setContentTitle("");
+//                 setContentDescription("");
+//                 setSelectedFile(null);
 
-//                   setSelectedCourse(
-//                     null
-//                   );
-
-//                   setContentTitle(
-//                     ""
-//                   );
-
-//                   setContentDescription(
-//                     ""
-//                   );
-
-//                   setSelectedFile(
-//                     null
-//                   );
-
-//                   await fetchMyCourses();
-//                 },
+//                 await fetchMyCourses();
+//               },
 //             },
 //           ]
 //         );
@@ -3129,28 +2976,11 @@ const styles = StyleSheet.create({
 //         );
 //       }
 //     } catch (error) {
-//       console.log(
-//         "================================="
-//       );
-//       console.log(
-//         "BLOB UPLOAD ERROR"
-//       );
-//       console.log(
-//         "MESSAGE:",
-//         error?.message
-//       );
-//       console.log(
-//         "STACK:",
-//         error?.stack
-//       );
-//       console.log(
-//         "================================="
-//       );
+//       console.log("BLOB UPLOAD ERROR:", error);
 
 //       Alert.alert(
 //         "Upload Error",
-//         error?.message ||
-//           "Unable to upload course content."
+//         error?.message || "Unable to upload course content."
 //       );
 //     } finally {
 //       setUploadingContent(false);
@@ -3162,9 +2992,7 @@ const styles = StyleSheet.create({
 //   // =====================================================
 
 //   const closeContentModal = () => {
-//     if (uploadingContent) {
-//       return;
-//     }
+//     if (uploadingContent) return;
 
 //     Alert.alert(
 //       "Course Content Required",
@@ -3178,20 +3006,10 @@ const styles = StyleSheet.create({
 //           text: "Close",
 //           style: "destructive",
 //           onPress: () => {
-//             setShowContentModal(
-//               false
-//             );
-
-//             setSelectedCourse(
-//               null
-//             );
-
+//             setShowContentModal(false);
+//             setSelectedCourse(null);
 //             setContentTitle("");
-
-//             setContentDescription(
-//               ""
-//             );
-
+//             setContentDescription("");
 //             setSelectedFile(null);
 //           },
 //         },
@@ -3200,32 +3018,11 @@ const styles = StyleSheet.create({
 //   };
 
 //   // =====================================================
-//   // FILTER COURSES
-//   // =====================================================
-
-//   const filteredAvailableCourses =
-//     availableCourses.filter(
-//       (course) =>
-//         course?.course_name
-//           ?.toLowerCase()
-//           .includes(
-//             searchQuery.toLowerCase()
-//           )
-//     );
-
-//   // =====================================================
 //   // FILE NAME
 //   // =====================================================
 
 //   const getFileName = () => {
-//     if (!selectedFile) {
-//       return "No file selected";
-//     }
-
-//     return (
-//       selectedFile.name ||
-//       "Selected file"
-//     );
+//     return selectedFile?.name || "No file selected";
 //   };
 
 //   // =====================================================
@@ -3233,52 +3030,33 @@ const styles = StyleSheet.create({
 //   // =====================================================
 
 //   const formatDate = (dateValue) => {
-//     if (!dateValue) {
-//       return "Date not available";
-//     }
+//     if (!dateValue) return "Date not available";
 
 //     try {
-//       const date =
-//         new Date(dateValue);
+//       const date = new Date(dateValue);
 
-//       if (
-//         Number.isNaN(
-//           date.getTime()
-//         )
-//       ) {
-//         return String(
-//           dateValue
-//         );
+//       if (Number.isNaN(date.getTime())) {
+//         return String(dateValue);
 //       }
 
-//       return date.toLocaleDateString(
-//         "en-GB",
-//         {
-//           day: "2-digit",
-//           month: "short",
-//           year: "numeric",
-//         }
-//       );
+//       return date.toLocaleDateString("en-GB", {
+//         day: "2-digit",
+//         month: "short",
+//         year: "numeric",
+//       });
 //     } catch {
-//       return String(
-//         dateValue
-//       );
+//       return String(dateValue);
 //     }
 //   };
 
 //   // =====================================================
-//   // GET ICON FOR FILE
+//   // FILE ICON
 //   // =====================================================
 
 //   const getFileIcon = (fileName) => {
-//     const name =
-//       String(
-//         fileName || ""
-//       ).toLowerCase();
+//     const name = String(fileName || "").toLowerCase();
 
-//     if (name.endsWith(".pdf")) {
-//       return "picture-as-pdf";
-//     }
+//     if (name.endsWith(".pdf")) return "picture-as-pdf";
 
 //     if (
 //       name.endsWith(".jpg") ||
@@ -3288,10 +3066,7 @@ const styles = StyleSheet.create({
 //       return "image";
 //     }
 
-//     if (
-//       name.endsWith(".doc") ||
-//       name.endsWith(".docx")
-//     ) {
+//     if (name.endsWith(".doc") || name.endsWith(".docx")) {
 //       return "description";
 //     }
 
@@ -3299,559 +3074,315 @@ const styles = StyleSheet.create({
 //   };
 
 //   // =====================================================
+//   // RENDER COURSE CODES
+//   // =====================================================
+
+//   const renderCourseCodes = (course) => {
+//     const codes = getCourseCodes(course);
+
+//     if (codes.length === 0) {
+//       return (
+//         <Text style={styles.noCodesText}>
+//           No course code available
+//         </Text>
+//       );
+//     }
+
+//     return (
+//       <View style={styles.codesContainer}>
+//         {codes.map((code, index) => (
+//           <View
+//             key={code.course_code_id || index}
+//             style={styles.codeBox}
+//           >
+//             <View style={styles.codeHeader}>
+//               <Icon name="confirmation-number" size={14} color={PRIMARY} />
+//               <Text style={styles.courseCodeText}>
+//                 {code.course_code || "Code not available"}
+//               </Text>
+//             </View>
+
+//             {code.institute ? (
+//               <Text style={styles.codeDetail}>
+//                 Institute: {code.institute}
+//               </Text>
+//             ) : null}
+
+//             {code.program ? (
+//               <Text style={styles.codeDetail}>
+//                 Program: {code.program}
+//               </Text>
+//             ) : null}
+
+//             {code.description ? (
+//               <Text style={styles.codeDescription}>
+//                 {code.description}
+//               </Text>
+//             ) : null}
+//           </View>
+//         ))}
+//       </View>
+//     );
+//   };
+
+//   // =====================================================
 //   // UI
 //   // =====================================================
 
 //   return (
-//     <SafeAreaView
-//       style={styles.container}
-//     >
-//       <StatusBar
-//         backgroundColor="#FFFFFF"
-//         barStyle="dark-content"
-//       />
+//     <SafeAreaView style={styles.container}>
+//       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-//       {/* =====================================================
-//           HEADER
-//       ===================================================== */}
+//       {/* HEADER */}
 
-//       <View
-//         style={styles.header}
-//       >
+//       <View style={styles.header}>
 //         <TouchableOpacity
 //           style={styles.iconButton}
 //           activeOpacity={0.7}
-//           onPress={() =>
-//             navigation.navigate(
-//               "StudentDrawer"
-//             )
-//           }
+//           onPress={() => navigation.navigate("StudentDrawer")}
 //         >
-//           <Icon
-//             name="menu"
-//             size={24}
-//             color="#1E293B"
-//           />
+//           <Icon name="menu" size={24} color="#1E293B" />
 //         </TouchableOpacity>
 
-//         <View
-//           style={styles.headerCenter}
-//         >
+//         <View style={styles.headerCenter}>
 //           <Image
-//             source={require(
-//               "../../../assets/images/logo.png"
-//             )}
-//             style={
-//               styles.logoImage
-//             }
+//             source={require("../../../assets/images/logo.png")}
+//             style={styles.logoImage}
 //           />
 
-//           <Text
-//             style={styles.logoText}
-//           >
-//             House of Tutor
-//           </Text>
+//           <Text style={styles.logoText}>House of Tutor</Text>
 //         </View>
 
-//         <View
-//           style={{ width: 40 }}
-//         />
+//         <View style={{ width: 40 }} />
 //       </View>
 
-//       {/* =====================================================
-//           MAIN CONTENT
-//       ===================================================== */}
+//       {/* MAIN CONTENT */}
 
-//       <View
-//         style={styles.content}
-//       >
+//       <View style={styles.content}>
 //         {!showCourses ? (
 //           <>
-//             {/* =================================================
-//                 MY COURSES
-//             ================================================= */}
-
-//             <View
-//               style={
-//                 styles.sectionHeader
-//               }
-//             >
+//             <View style={styles.sectionHeader}>
 //               <View>
-//                 <Text
-//                   style={
-//                     styles.pageTitle
-//                   }
-//                 >
-//                   My Courses
-//                 </Text>
+//                 <Text style={styles.pageTitle}>My Courses</Text>
 
-//                 <Text
-//                   style={
-//                     styles.pageSubtitle
-//                   }
-//                 >
+//                 <Text style={styles.pageSubtitle}>
 //                   {myCourses.length}{" "}
-//                   {myCourses.length ===
-//                   1
-//                     ? "course"
-//                     : "courses"}{" "}
-//                   currently enrolled
+//                   {myCourses.length === 1 ? "course" : "courses"} currently
+//                   enrolled
 //                 </Text>
 //               </View>
 //             </View>
 
 //             {loading ? (
-//               <View
-//                 style={
-//                   styles.loadingState
-//                 }
-//               >
-//                 <ActivityIndicator
-//                   size="large"
-//                   color={
-//                     colors.primary ||
-//                     "#4F46E5"
-//                   }
-//                 />
-
-//                 <Text
-//                   style={
-//                     styles.loadingText
-//                   }
-//                 >
+//               <View style={styles.loadingState}>
+//                 <ActivityIndicator size="large" color={PRIMARY} />
+//                 <Text style={styles.loadingText}>
 //                   Loading your courses...
 //                 </Text>
 //               </View>
 //             ) : (
 //               <ScrollView
-//                 showsVerticalScrollIndicator={
-//                   false
-//                 }
-//                 contentContainerStyle={
-//                   styles.scrollContent
-//                 }
+//                 showsVerticalScrollIndicator={false}
+//                 contentContainerStyle={styles.scrollContent}
 //               >
-//                 {myCourses.length >
-//                 0 ? (
-//                   myCourses.map(
-//                     (
-//                       course,
-//                       index
-//                     ) => (
-//                       <TouchableOpacity
-//                         key={
-//                           course.course_id ||
-//                           index
-//                         }
-//                         style={
-//                           styles.courseCard
-//                         }
-//                         activeOpacity={
-//                           0.75
-//                         }
-//                         onPress={() =>
-//                           fetchCourseContent(
-//                             course
-//                           )
-//                         }
-//                       >
-//                         <View
-//                           style={
-//                             styles.courseIconBox
-//                           }
-//                         >
-//                           <Icon
-//                             name="class"
-//                             size={22}
-//                             color={
-//                               colors.primary ||
-//                               "#4F46E5"
-//                             }
-//                           />
-//                         </View>
-
-//                         <View
-//                           style={
-//                             styles.courseInfo
-//                           }
-//                         >
-//                           <Text
-//                             style={
-//                               styles.courseTitle
-//                             }
-//                           >
-//                             {
-//                               course.course_name
-//                             }
-//                           </Text>
-
-//                           <View
-//                             style={
-//                               styles.activeTag
-//                             }
-//                           >
-//                             <View
-//                               style={
-//                                 styles.activeDot
-//                               }
-//                             />
-
-//                             <Text
-//                               style={
-//                                 styles.activeTagText
-//                               }
-//                             >
-//                               Enrolled
-//                             </Text>
-//                           </View>
-
-//                           <Text
-//                             style={
-//                               styles.tapContentText
-//                             }
-//                           >
-//                             Tap to view course content
-//                           </Text>
-//                         </View>
-
-//                         <Icon
-//                           name="chevron-right"
-//                           size={24}
-//                           color="#94A3B8"
-//                         />
-//                       </TouchableOpacity>
-//                     )
-//                   )
-//                 ) : (
-//                   <View
-//                     style={
-//                       styles.emptyCard
-//                     }
-//                   >
-//                     <View
-//                       style={
-//                         styles.emptyIconCircle
-//                       }
+//                 {myCourses.length > 0 ? (
+//                   myCourses.map((course, index) => (
+//                     <TouchableOpacity
+//                       key={course.course_id || index}
+//                       style={styles.courseCard}
+//                       activeOpacity={0.75}
+//                       onPress={() => fetchCourseContent(course)}
 //                     >
-//                       <Icon
-//                         name="menu-book"
-//                         size={36}
-//                         color="#94A3B8"
-//                       />
+//                       <View style={styles.courseIconBox}>
+//                         <Icon name="class" size={22} color={PRIMARY} />
+//                       </View>
+
+//                       <View style={styles.courseInfo}>
+//                         <Text style={styles.courseTitle}>
+//                           {course.course_name}
+//                         </Text>
+
+//                         <View style={styles.activeTag}>
+//                           <View style={styles.activeDot} />
+//                           <Text style={styles.activeTagText}>
+//                             Enrolled
+//                           </Text>
+//                         </View>
+
+//                         <Text style={styles.tapContentText}>
+//                           Tap to view course content
+//                         </Text>
+//                       </View>
+
+//                       <Icon name="chevron-right" size={24} color="#94A3B8" />
+//                     </TouchableOpacity>
+//                   ))
+//                 ) : (
+//                   <View style={styles.emptyCard}>
+//                     <View style={styles.emptyIconCircle}>
+//                       <Icon name="menu-book" size={36} color="#94A3B8" />
 //                     </View>
 
-//                     <Text
-//                       style={
-//                         styles.emptyTitle
-//                       }
-//                     >
+//                     <Text style={styles.emptyTitle}>
 //                       No Courses Added Yet
 //                     </Text>
 
-//                     <Text
-//                       style={
-//                         styles.emptySubtitle
-//                       }
-//                     >
-//                       Tap the button below to
-//                       browse available catalog
-//                       courses and start learning.
+//                     <Text style={styles.emptySubtitle}>
+//                       Tap the button below to browse available courses and
+//                       start learning.
 //                     </Text>
 //                   </View>
 //                 )}
 //               </ScrollView>
 //             )}
 
-//             {/* =================================================
-//                 ADD COURSE
-//             ================================================= */}
-
 //             <TouchableOpacity
-//               style={
-//                 styles.floatingBtn
-//               }
+//               style={styles.floatingBtn}
 //               activeOpacity={0.85}
-//               onPress={
-//                 fetchAllCourses
-//               }
+//               onPress={openCourseCatalog}
 //             >
-//               <Icon
-//                 name="add"
-//                 size={28}
-//                 color="#FFFFFF"
-//               />
-
-//               <Text
-//                 style={
-//                   styles.floatingBtnText
-//                 }
-//               >
-//                 Add Course
-//               </Text>
+//               <Icon name="add" size={28} color="#FFFFFF" />
+//               <Text style={styles.floatingBtnText}>Add Course</Text>
 //             </TouchableOpacity>
 //           </>
 //         ) : (
-//           /* =====================================================
-//              COURSE CATALOG
-//           ===================================================== */
+//           /* COURSE CATALOG */
 
-//           <View
-//             style={
-//               styles.catalogContainer
-//             }
-//           >
-//             <View
-//               style={
-//                 styles.catalogHeader
-//               }
-//             >
+//           <View style={styles.catalogContainer}>
+//             <View style={styles.catalogHeader}>
 //               <View>
-//                 <Text
-//                   style={
-//                     styles.pageTitle
-//                   }
-//                 >
-//                   Course Catalog
-//                 </Text>
+//                 <Text style={styles.pageTitle}>Course Catalog</Text>
 
-//                 <Text
-//                   style={
-//                     styles.pageSubtitle
-//                   }
-//                 >
-//                   Select a course to add
-//                   to your study plan
+//                 <Text style={styles.pageSubtitle}>
+//                   Search by course name or course code
 //                 </Text>
 //               </View>
 
 //               <TouchableOpacity
-//                 style={
-//                   styles.closeButton
-//                 }
+//                 style={styles.closeButton}
 //                 activeOpacity={0.7}
 //                 onPress={() => {
-//                   setShowCourses(
-//                     false
-//                   );
-//                   setSearchQuery(
-//                     ""
-//                   );
+//                   setShowCourses(false);
+//                   setSearchQuery("");
+//                   setAvailableCourses([]);
 //                 }}
 //               >
-//                 <Icon
-//                   name="close"
-//                   size={20}
-//                   color="#64748B"
-//                 />
+//                 <Icon name="close" size={20} color="#64748B" />
 //               </TouchableOpacity>
 //             </View>
 
-//             <View
-//               style={
-//                 styles.searchBox
-//               }
-//             >
+//             {/* SEARCH INPUT */}
+
+//             <View style={styles.searchBox}>
 //               <Icon
 //                 name="search"
 //                 size={20}
 //                 color="#94A3B8"
-//                 style={
-//                   styles.searchIcon
-//                 }
+//                 style={styles.searchIcon}
 //               />
 
 //               <TextInput
-//                 style={
-//                   styles.searchInput
-//                 }
-//                 placeholder="Search courses..."
+//                 style={styles.searchInput}
+//                 placeholder="Search course name or code (e.g. OOP, CS201)"
 //                 placeholderTextColor="#94A3B8"
-//                 value={
-//                   searchQuery
-//                 }
-//                 onChangeText={
-//                   setSearchQuery
-//                 }
+//                 value={searchQuery}
+//                 onChangeText={setSearchQuery}
+//                 autoCorrect={false}
+//                 returnKeyType="search"
 //               />
 
-//               {searchQuery.length >
-//                 0 && (
-//                 <TouchableOpacity
-//                   onPress={() =>
-//                     setSearchQuery(
-//                       ""
-//                     )
-//                   }
-//                 >
-//                   <Icon
-//                     name="cancel"
-//                     size={18}
-//                     color="#94A3B8"
-//                   />
+//               {searchQuery.length > 0 && (
+//                 <TouchableOpacity onPress={() => setSearchQuery("")}>
+//                   <Icon name="cancel" size={18} color="#94A3B8" />
 //                 </TouchableOpacity>
 //               )}
 //             </View>
 
-//             {loading ? (
-//               <View
-//                 style={
-//                   styles.loadingState
-//                 }
-//               >
-//                 <ActivityIndicator
-//                   size="large"
-//                   color={
-//                     colors.primary ||
-//                     "#4F46E5"
-//                   }
-//                 />
+//             <Text style={styles.searchHint}>
+//               Search supports partial course names and course codes.
+//             </Text>
 
-//                 <Text
-//                   style={
-//                     styles.loadingText
-//                   }
-//                 >
-//                   Fetching available catalog...
+//             {loading ? (
+//               <View style={styles.loadingState}>
+//                 <ActivityIndicator size="large" color={PRIMARY} />
+//                 <Text style={styles.loadingText}>
+//                   Searching courses...
 //                 </Text>
 //               </View>
 //             ) : (
 //               <ScrollView
-//                 showsVerticalScrollIndicator={
-//                   false
-//                 }
-//                 contentContainerStyle={
-//                   styles.scrollContent
-//                 }
+//                 showsVerticalScrollIndicator={false}
+//                 contentContainerStyle={styles.scrollContent}
+//                 keyboardShouldPersistTaps="handled"
 //               >
-//                 {filteredAvailableCourses.length >
-//                 0 ? (
-//                   filteredAvailableCourses.map(
-//                     (
-//                       course,
-//                       index
-//                     ) => (
+//                 {availableCourses.length > 0 ? (
+//                   <>
+//                     <Text style={styles.resultCount}>
+//                       {availableCourses.length}{" "}
+//                       {availableCourses.length === 1
+//                         ? "course found"
+//                         : "courses found"}
+//                     </Text>
+
+//                     {availableCourses.map((course, index) => (
 //                       <View
-//                         key={
-//                           course.course_id ||
-//                           index
-//                         }
-//                         style={
-//                           styles.availableCard
-//                         }
+//                         key={course.course_id || index}
+//                         style={styles.availableCard}
 //                       >
-//                         <View
-//                           style={
-//                             styles.availableIconBox
-//                           }
-//                         >
-//                           <Icon
-//                             name="school"
-//                             size={22}
-//                             color="#0EA5E9"
-//                           />
-//                         </View>
+//                         <View style={styles.availableCardTop}>
+//                           <View style={styles.availableIconBox}>
+//                             <Icon name="school" size={22} color="#0EA5E9" />
+//                           </View>
 
-//                         <View
-//                           style={
-//                             styles.courseInfo
-//                           }
-//                         >
-//                           <Text
-//                             style={
-//                               styles.courseTitle
-//                             }
+//                           <View style={styles.courseInfo}>
+//                             <Text style={styles.courseTitle}>
+//                               {course.course_name}
+//                             </Text>
+
+//                             <Text style={styles.availableSubtext}>
+//                               Course Content required after adding
+//                             </Text>
+//                           </View>
+
+//                           <TouchableOpacity
+//                             style={styles.addBtn}
+//                             activeOpacity={0.8}
+//                             disabled={addingId === course.course_id}
+//                             onPress={() => addCourse(course)}
 //                           >
-//                             {
-//                               course.course_name
-//                             }
-//                           </Text>
-
-//                           <Text
-//                             style={
-//                               styles.availableSubtext
-//                             }
-//                           >
-//                             Course Content required
-//                           </Text>
-//                         </View>
-
-//                         <TouchableOpacity
-//                           style={
-//                             styles.addBtn
-//                           }
-//                           activeOpacity={
-//                             0.8
-//                           }
-//                           disabled={
-//                             addingId ===
-//                             course.course_id
-//                           }
-//                           onPress={() =>
-//                             addCourse(
-//                               course
-//                             )
-//                           }
-//                         >
-//                           {addingId ===
-//                           course.course_id ? (
-//                             <ActivityIndicator
-//                               size="small"
-//                               color="#FFFFFF"
-//                             />
-//                           ) : (
-//                             <>
-//                               <Icon
-//                                 name="add"
-//                                 size={16}
+//                             {addingId === course.course_id ? (
+//                               <ActivityIndicator
+//                                 size="small"
 //                                 color="#FFFFFF"
 //                               />
+//                             ) : (
+//                               <>
+//                                 <Icon name="add" size={16} color="#FFFFFF" />
+//                                 <Text style={styles.addBtnText}>Add</Text>
+//                               </>
+//                             )}
+//                           </TouchableOpacity>
+//                         </View>
 
-//                               <Text
-//                                 style={
-//                                   styles.addBtnText
-//                                 }
-//                               >
-//                                 Add
-//                               </Text>
-//                             </>
-//                           )}
-//                         </TouchableOpacity>
+//                         {/* ALL ASSOCIATED COURSE CODES */}
+
+//                         {renderCourseCodes(course)}
 //                       </View>
-//                     )
-//                   )
+//                     ))}
+//                   </>
 //                 ) : (
-//                   <View
-//                     style={
-//                       styles.emptyCard
-//                     }
-//                   >
-//                     <View
-//                       style={
-//                         styles.emptyIconCircle
-//                       }
-//                     >
-//                       <Icon
-//                         name="search-off"
-//                         size={36}
-//                         color="#94A3B8"
-//                       />
+//                   <View style={styles.emptyCard}>
+//                     <View style={styles.emptyIconCircle}>
+//                       <Icon name="search-off" size={36} color="#94A3B8" />
 //                     </View>
 
-//                     <Text
-//                       style={
-//                         styles.emptyTitle
-//                       }
-//                     >
+//                     <Text style={styles.emptyTitle}>
 //                       No Courses Found
 //                     </Text>
 
-//                     <Text
-//                       style={
-//                         styles.emptySubtitle
-//                       }
-//                     >
-//                       {searchQuery
-//                         ? `No subjects matching "${searchQuery}"`
+//                     <Text style={styles.emptySubtitle}>
+//                       {searchQuery.trim()
+//                         ? `No courses found for "${searchQuery}". Try another course name or code.`
 //                         : "There are no additional courses available at this time."}
 //                     </Text>
 //                   </View>
@@ -3863,320 +3394,137 @@ const styles = StyleSheet.create({
 //       </View>
 
 //       {/* =====================================================
-//           UPLOAD CONTENT MODAL
+//           UPLOAD COURSE CONTENT MODAL
 //       ===================================================== */}
 
 //       <Modal
-//         visible={
-//           showContentModal
-//         }
+//         visible={showContentModal}
 //         animationType="slide"
-//         transparent={true}
-//         onRequestClose={
-//           closeContentModal
-//         }
+//         transparent
+//         onRequestClose={closeContentModal}
 //       >
-//         <View
-//           style={
-//             styles.modalOverlay
-//           }
-//         >
-//           <View
-//             style={
-//               styles.modalContainer
-//             }
-//           >
-//             <View
-//               style={
-//                 styles.modalHeader
-//               }
-//             >
-//               <View
-//                 style={
-//                   styles.modalTitleArea
-//                 }
-//               >
-//                 <Text
-//                   style={
-//                     styles.modalTitle
-//                   }
-//                 >
-//                   Course Content
-//                 </Text>
-
-//                 <Text
-//                   style={
-//                     styles.modalSubtitle
-//                   }
-//                 >
+//         <View style={styles.modalOverlay}>
+//           <View style={styles.modalContainer}>
+//             <View style={styles.modalHeader}>
+//               <View style={styles.modalTitleArea}>
+//                 <Text style={styles.modalTitle}>Course Content</Text>
+//                 <Text style={styles.modalSubtitle}>
 //                   Upload async lesson plan
 //                 </Text>
 //               </View>
 
 //               <TouchableOpacity
-//                 style={
-//                   styles.modalCloseButton
-//                 }
-//                 disabled={
-//                   uploadingContent
-//                 }
-//                 onPress={
-//                   closeContentModal
-//                 }
+//                 style={styles.modalCloseButton}
+//                 disabled={uploadingContent}
+//                 onPress={closeContentModal}
 //               >
-//                 <Icon
-//                   name="close"
-//                   size={22}
-//                   color="#64748B"
-//                 />
+//                 <Icon name="close" size={22} color="#64748B" />
 //               </TouchableOpacity>
 //             </View>
 
 //             <ScrollView
-//               showsVerticalScrollIndicator={
-//                 false
-//               }
-//               contentContainerStyle={
-//                 styles.modalScrollContent
-//               }
+//               showsVerticalScrollIndicator={false}
+//               contentContainerStyle={styles.modalScrollContent}
+//               keyboardShouldPersistTaps="handled"
 //             >
-//               <View
-//                 style={
-//                   styles.selectedCourseBox
-//                 }
-//               >
-//                 <View
-//                   style={
-//                     styles.selectedCourseIcon
-//                   }
-//                 >
-//                   <Icon
-//                     name="school"
-//                     size={22}
-//                     color={
-//                       colors.primary ||
-//                       "#4F46E5"
-//                     }
-//                   />
+//               <View style={styles.selectedCourseBox}>
+//                 <View style={styles.selectedCourseIcon}>
+//                   <Icon name="school" size={22} color={PRIMARY} />
 //                 </View>
 
-//                 <View
-//                   style={
-//                     styles.selectedCourseInfo
-//                   }
-//                 >
-//                   <Text
-//                     style={
-//                       styles.selectedCourseLabel
-//                     }
-//                   >
+//                 <View style={styles.selectedCourseInfo}>
+//                   <Text style={styles.selectedCourseLabel}>
 //                     Selected Course
 //                   </Text>
 
-//                   <Text
-//                     style={
-//                       styles.selectedCourseName
-//                     }
-//                   >
-//                     {
-//                       selectedCourse?.course_name
-//                     }
+//                   <Text style={styles.selectedCourseName}>
+//                     {selectedCourse?.course_name}
 //                   </Text>
 //                 </View>
 //               </View>
 
-//               <View
-//                 style={
-//                   styles.requiredMessage
-//                 }
-//               >
-//                 <Icon
-//                   name="info-outline"
-//                   size={20}
-//                   color="#0284C7"
-//                 />
+//               <View style={styles.requiredMessage}>
+//                 <Icon name="info-outline" size={20} color="#0284C7" />
 
-//                 <Text
-//                   style={
-//                     styles.requiredMessageText
-//                   }
-//                 >
-//                   Course Content / Async Lesson
-//                   Plan is required for this
+//                 <Text style={styles.requiredMessageText}>
+//                   Course Content / Async Lesson Plan is required for this
 //                   course.
 //                 </Text>
 //               </View>
 
-//               <Text
-//                 style={
-//                   styles.inputLabel
-//                 }
-//               >
-//                 Content Title *
-//               </Text>
+//               <Text style={styles.inputLabel}>Content Title *</Text>
 
 //               <TextInput
-//                 style={
-//                   styles.textInput
-//                 }
+//                 style={styles.textInput}
 //                 placeholder="e.g. Mathematics Lesson Plan"
 //                 placeholderTextColor="#94A3B8"
-//                 value={
-//                   contentTitle
-//                 }
-//                 onChangeText={
-//                   setContentTitle
-//                 }
+//                 value={contentTitle}
+//                 onChangeText={setContentTitle}
 //               />
 
-//               <Text
-//                 style={
-//                   styles.inputLabel
-//                 }
-//               >
-//                 Description
-//               </Text>
+//               <Text style={styles.inputLabel}>Description</Text>
 
 //               <TextInput
-//                 style={[
-//                   styles.textInput,
-//                   styles.descriptionInput,
-//                 ]}
+//                 style={[styles.textInput, styles.descriptionInput]}
 //                 placeholder="Enter a short description..."
 //                 placeholderTextColor="#94A3B8"
-//                 value={
-//                   contentDescription
-//                 }
-//                 onChangeText={
-//                   setContentDescription
-//                 }
+//                 value={contentDescription}
+//                 onChangeText={setContentDescription}
 //                 multiline
 //                 numberOfLines={4}
 //                 textAlignVertical="top"
 //               />
 
-//               <Text
-//                 style={
-//                   styles.inputLabel
-//                 }
-//               >
-//                 Course Content File *
-//               </Text>
+//               <Text style={styles.inputLabel}>Course Content File *</Text>
 
 //               <TouchableOpacity
-//                 style={
-//                   styles.filePickerButton
-//                 }
+//                 style={styles.filePickerButton}
 //                 activeOpacity={0.8}
-//                 onPress={
-//                   pickCourseContent
-//                 }
-//                 disabled={
-//                   uploadingContent
-//                 }
+//                 onPress={pickCourseContent}
+//                 disabled={uploadingContent}
 //               >
-//                 <View
-//                   style={
-//                     styles.fileIconBox
-//                   }
-//                 >
-//                   <Icon
-//                     name="cloud-upload"
-//                     size={24}
-//                     color={
-//                       colors.primary ||
-//                       "#4F46E5"
-//                     }
-//                   />
+//                 <View style={styles.fileIconBox}>
+//                   <Icon name="cloud-upload" size={24} color={PRIMARY} />
 //                 </View>
 
-//                 <View
-//                   style={
-//                     styles.filePickerInfo
-//                   }
-//                 >
-//                   <Text
-//                     style={
-//                       styles.filePickerTitle
-//                     }
-//                   >
-//                     {selectedFile
-//                       ? "File Selected"
-//                       : "Select Course Content"}
+//                 <View style={styles.filePickerInfo}>
+//                   <Text style={styles.filePickerTitle}>
+//                     {selectedFile ? "File Selected" : "Select Course Content"}
 //                   </Text>
 
 //                   <Text
-//                     style={
-//                       styles.filePickerSubtitle
-//                     }
-//                     numberOfLines={
-//                       2
-//                     }
+//                     style={styles.filePickerSubtitle}
+//                     numberOfLines={2}
 //                   >
 //                     {getFileName()}
 //                   </Text>
 //                 </View>
 
-//                 <Icon
-//                   name="attach-file"
-//                   size={22}
-//                   color="#64748B"
-//                 />
+//                 <Icon name="attach-file" size={22} color="#64748B" />
 //               </TouchableOpacity>
 
-//               <Text
-//                 style={
-//                   styles.allowedFilesText
-//                 }
-//               >
-//                 Allowed: PDF, DOC, DOCX,
-//                 JPG, JPEG, PNG
+//               <Text style={styles.allowedFilesText}>
+//                 Allowed: PDF, DOC, DOCX, JPG, JPEG, PNG
 //               </Text>
 
 //               <TouchableOpacity
 //                 style={[
 //                   styles.uploadButton,
-//                   uploadingContent &&
-//                     styles.disabledButton,
+//                   uploadingContent && styles.disabledButton,
 //                 ]}
-//                 activeOpacity={
-//                   0.85
-//                 }
-//                 disabled={
-//                   uploadingContent
-//                 }
-//                 onPress={
-//                   uploadCourseContent
-//                 }
+//                 activeOpacity={0.85}
+//                 disabled={uploadingContent}
+//                 onPress={uploadCourseContent}
 //               >
 //                 {uploadingContent ? (
 //                   <>
-//                     <ActivityIndicator
-//                       size="small"
-//                       color="#FFFFFF"
-//                     />
-
-//                     <Text
-//                       style={
-//                         styles.uploadButtonText
-//                       }
-//                     >
-//                       Uploading...
-//                     </Text>
+//                     <ActivityIndicator size="small" color="#FFFFFF" />
+//                     <Text style={styles.uploadButtonText}>Uploading...</Text>
 //                   </>
 //                 ) : (
 //                   <>
-//                     <Icon
-//                       name="cloud-upload"
-//                       size={20}
-//                       color="#FFFFFF"
-//                     />
-
-//                     <Text
-//                       style={
-//                         styles.uploadButtonText
-//                       }
-//                     >
+//                     <Icon name="cloud-upload" size={20} color="#FFFFFF" />
+//                     <Text style={styles.uploadButtonText}>
 //                       Upload Course Content
 //                     </Text>
 //                   </>
@@ -4184,23 +3532,11 @@ const styles = StyleSheet.create({
 //               </TouchableOpacity>
 
 //               <TouchableOpacity
-//                 style={
-//                   styles.cancelButton
-//                 }
-//                 disabled={
-//                   uploadingContent
-//                 }
-//                 onPress={
-//                   closeContentModal
-//                 }
+//                 style={styles.cancelButton}
+//                 disabled={uploadingContent}
+//                 onPress={closeContentModal}
 //               >
-//                 <Text
-//                   style={
-//                     styles.cancelButtonText
-//                   }
-//                 >
-//                   Cancel
-//                 </Text>
+//                 <Text style={styles.cancelButtonText}>Cancel</Text>
 //               </TouchableOpacity>
 //             </ScrollView>
 //           </View>
@@ -4208,318 +3544,130 @@ const styles = StyleSheet.create({
 //       </Modal>
 
 //       {/* =====================================================
-//           FETCHED COURSE CONTENT MODAL
+//           VIEW COURSE CONTENT MODAL
 //       ===================================================== */}
 
 //       <Modal
-//         visible={
-//           showCourseContentModal
-//         }
+//         visible={showCourseContentModal}
 //         animationType="slide"
-//         transparent={true}
-//         onRequestClose={
-//           closeCourseContentModal
-//         }
+//         transparent
+//         onRequestClose={closeCourseContentModal}
 //       >
-//         <View
-//           style={
-//             styles.modalOverlay
-//           }
-//         >
-//           <View
-//             style={
-//               styles.contentModalContainer
-//             }
-//           >
-//             {/* HEADER */}
+//         <View style={styles.modalOverlay}>
+//           <View style={styles.contentModalContainer}>
+//             <View style={styles.modalHeader}>
+//               <View style={styles.modalTitleArea}>
+//                 <Text style={styles.modalTitle}>Course Content</Text>
 
-//             <View
-//               style={
-//                 styles.modalHeader
-//               }
-//             >
-//               <View
-//                 style={
-//                   styles.modalTitleArea
-//                 }
-//               >
-//                 <Text
-//                   style={
-//                     styles.modalTitle
-//                   }
-//                 >
-//                   Course Content
-//                 </Text>
-
-//                 <Text
-//                   style={
-//                     styles.modalSubtitle
-//                   }
-//                 >
-//                   {
-//                     selectedContentCourse?.course_name
-//                   }
+//                 <Text style={styles.modalSubtitle}>
+//                   {selectedContentCourse?.course_name}
 //                 </Text>
 //               </View>
 
 //               <TouchableOpacity
-//                 style={
-//                   styles.modalCloseButton
-//                 }
-//                 onPress={
-//                   closeCourseContentModal
-//                 }
+//                 style={styles.modalCloseButton}
+//                 onPress={closeCourseContentModal}
+//                 disabled={loadingCourseContent}
 //               >
-//                 <Icon
-//                   name="close"
-//                   size={22}
-//                   color="#64748B"
-//                 />
+//                 <Icon name="close" size={22} color="#64748B" />
 //               </TouchableOpacity>
 //             </View>
 
-//             {/* BODY */}
-
 //             {loadingCourseContent ? (
-//               <View
-//                 style={
-//                   styles.contentLoading
-//                 }
-//               >
-//                 <ActivityIndicator
-//                   size="large"
-//                   color={
-//                     colors.primary ||
-//                     "#4F46E5"
-//                   }
-//                 />
-
-//                 <Text
-//                   style={
-//                     styles.loadingText
-//                   }
-//                 >
+//               <View style={styles.contentLoading}>
+//                 <ActivityIndicator size="large" color={PRIMARY} />
+//                 <Text style={styles.loadingText}>
 //                   Loading course content...
 //                 </Text>
 //               </View>
 //             ) : (
 //               <ScrollView
-//                 showsVerticalScrollIndicator={
-//                   false
-//                 }
-//                 contentContainerStyle={
-//                   styles.contentList
-//                 }
+//                 showsVerticalScrollIndicator={false}
+//                 contentContainerStyle={styles.contentList}
 //               >
-//                 {courseContent.length >
-//                 0 ? (
+//                 {courseContent.length > 0 ? (
 //                   <>
-//                     <View
-//                       style={
-//                         styles.contentCountBox
-//                       }
-//                     >
-//                       <Icon
-//                         name="library-books"
-//                         size={20}
-//                         color={
-//                           colors.primary ||
-//                           "#4F46E5"
-//                         }
-//                       />
+//                     <View style={styles.contentCountBox}>
+//                       <Icon name="library-books" size={20} color={PRIMARY} />
 
-//                       <Text
-//                         style={
-//                           styles.contentCountText
-//                         }
-//                       >
+//                       <Text style={styles.contentCountText}>
 //                         {courseContent.length}{" "}
-//                         {courseContent.length ===
-//                         1
-//                           ? "content"
-//                           : "contents"}{" "}
+//                         {courseContent.length === 1 ? "content" : "contents"}{" "}
 //                         uploaded
 //                       </Text>
 //                     </View>
 
-//                     {courseContent.map(
-//                       (
-//                         item,
-//                         index
-//                       ) => (
-//                         <View
-//                           key={
-//                             item.content_id ||
-//                             index
-//                           }
-//                           style={
-//                             styles.contentCard
-//                           }
-//                         >
-//                           {/* FILE ICON */}
-
-//                           <View
-//                             style={
-//                               styles.contentFileIcon
-//                             }
-//                           >
-//                             <Icon
-//                               name={getFileIcon(
-//                                 item.file_name
-//                               )}
-//                               size={26}
-//                               color={
-//                                 colors.primary ||
-//                                 "#4F46E5"
-//                               }
-//                             />
-//                           </View>
-
-//                           {/* CONTENT INFO */}
-
-//                           <View
-//                             style={
-//                               styles.contentInfo
-//                             }
-//                           >
-//                             <Text
-//                               style={
-//                                 styles.contentTitle
-//                               }
-//                             >
-//                               {
-//                                 item.title
-//                               }
-//                             </Text>
-
-//                             {item.description ? (
-//                               <Text
-//                                 style={
-//                                   styles.contentDescription
-//                                 }
-//                               >
-//                                 {
-//                                   item.description
-//                                 }
-//                               </Text>
-//                             ) : null}
-
-//                             <View
-//                               style={
-//                                 styles.fileNameRow
-//                               }
-//                             >
-//                               <Icon
-//                                 name="attach-file"
-//                                 size={14}
-//                                 color="#64748B"
-//                               />
-
-//                               <Text
-//                                 style={
-//                                   styles.contentFileName
-//                                 }
-//                                 numberOfLines={
-//                                   2
-//                                 }
-//                               >
-//                                 {
-//                                   item.file_name ||
-//                                   "Course content file"
-//                                 }
-//                               </Text>
-//                             </View>
-
-//                             <View
-//                               style={
-//                                 styles.dateRow
-//                               }
-//                             >
-//                               <Icon
-//                                 name="calendar-today"
-//                                 size={13}
-//                                 color="#94A3B8"
-//                               />
-
-//                               <Text
-//                                 style={
-//                                   styles.contentDate
-//                                 }
-//                               >
-//                                 Uploaded:{" "}
-//                                 {formatDate(
-//                                   item.uploaded_date
-//                                 )}
-//                               </Text>
-//                             </View>
-//                           </View>
-
-//                           {/* OPEN BUTTON */}
-
-//                           <TouchableOpacity
-//                             style={
-//                               styles.openFileButton
-//                             }
-//                             activeOpacity={
-//                               0.8
-//                             }
-//                             onPress={() =>
-//                               openCourseContentFile(
-//                                 item
-//                               )
-//                             }
-//                           >
-//                             <Icon
-//                               name="open-in-new"
-//                               size={18}
-//                               color="#FFFFFF"
-//                             />
-
-//                             <Text
-//                               style={
-//                                 styles.openFileText
-//                               }
-//                             >
-//                               Open
-//                             </Text>
-//                           </TouchableOpacity>
+//                     {courseContent.map((item, index) => (
+//                       <View
+//                         key={item.content_id || index}
+//                         style={styles.contentCard}
+//                       >
+//                         <View style={styles.contentFileIcon}>
+//                           <Icon
+//                             name={getFileIcon(item.file_name)}
+//                             size={26}
+//                             color={PRIMARY}
+//                           />
 //                         </View>
-//                       )
-//                     )}
+
+//                         <View style={styles.contentInfo}>
+//                           <Text style={styles.contentTitle}>
+//                             {item.title}
+//                           </Text>
+
+//                           {item.description ? (
+//                             <Text style={styles.contentDescription}>
+//                               {item.description}
+//                             </Text>
+//                           ) : null}
+
+//                           <View style={styles.fileNameRow}>
+//                             <Icon name="attach-file" size={14} color="#64748B" />
+
+//                             <Text
+//                               style={styles.contentFileName}
+//                               numberOfLines={2}
+//                             >
+//                               {item.file_name || "Course content file"}
+//                             </Text>
+//                           </View>
+
+//                           <View style={styles.dateRow}>
+//                             <Icon
+//                               name="calendar-today"
+//                               size={13}
+//                               color="#94A3B8"
+//                             />
+
+//                             <Text style={styles.contentDate}>
+//                               Uploaded: {formatDate(item.uploaded_date)}
+//                             </Text>
+//                           </View>
+//                         </View>
+
+//                         <TouchableOpacity
+//                           style={styles.openFileButton}
+//                           activeOpacity={0.8}
+//                           onPress={() => openCourseContentFile(item)}
+//                         >
+//                           <Icon name="open-in-new" size={18} color="#FFFFFF" />
+//                           <Text style={styles.openFileText}>Open</Text>
+//                         </TouchableOpacity>
+//                       </View>
+//                     ))}
 //                   </>
 //                 ) : (
-//                   <View
-//                     style={
-//                       styles.noContentBox
-//                     }
-//                   >
-//                     <View
-//                       style={
-//                         styles.noContentIcon
-//                       }
-//                     >
-//                       <Icon
-//                         name="folder-open"
-//                         size={40}
-//                         color="#94A3B8"
-//                       />
+//                   <View style={styles.noContentBox}>
+//                     <View style={styles.noContentIcon}>
+//                       <Icon name="folder-open" size={40} color="#94A3B8" />
 //                     </View>
 
-//                     <Text
-//                       style={
-//                         styles.noContentTitle
-//                       }
-//                     >
+//                     <Text style={styles.noContentTitle}>
 //                       No Course Content
 //                     </Text>
 
-//                     <Text
-//                       style={
-//                         styles.noContentText
-//                       }
-//                     >
-//                       No course content or async
-//                       lesson plan has been uploaded
+//                     <Text style={styles.noContentText}>
+//                       No course content or async lesson plan has been uploaded
 //                       for this course yet.
 //                     </Text>
 //                   </View>
@@ -4527,127 +3675,52 @@ const styles = StyleSheet.create({
 //               </ScrollView>
 //             )}
 
-//             {/* CLOSE BUTTON */}
-
 //             <TouchableOpacity
-//               style={
-//                 styles.contentCloseButton
-//               }
-//               onPress={
-//                 closeCourseContentModal
-//               }
+//               style={styles.contentCloseButton}
+//               onPress={closeCourseContentModal}
+//               disabled={loadingCourseContent}
 //             >
-//               <Text
-//                 style={
-//                   styles.contentCloseButtonText
-//                 }
-//               >
-//                 Close
-//               </Text>
+//               <Text style={styles.contentCloseButtonText}>Close</Text>
 //             </TouchableOpacity>
 //           </View>
 //         </View>
 //       </Modal>
 
-//       {/* =====================================================
-//           BOTTOM NAVIGATION
-//       ===================================================== */}
+//       {/* BOTTOM NAVIGATION */}
 
-//       <View
-//         style={styles.bottomNav}
-//       >
+//       <View style={styles.bottomNav}>
 //         <TouchableOpacity
 //           style={styles.navItem}
 //           activeOpacity={0.7}
-//           onPress={() =>
-//             navigation.navigate(
-//               "StudentHome"
-//             )
-//           }
+//           onPress={() => navigation.navigate("StudentHome")}
 //         >
-//           <Icon
-//             name="calendar-today"
-//             size={22}
-//             color="#94A3B8"
-//           />
-
-//           <Text
-//             style={styles.navText}
-//           >
-//             Schedule
-//           </Text>
+//           <Icon name="calendar-today" size={22} color="#94A3B8" />
+//           <Text style={styles.navText}>Schedule</Text>
 //         </TouchableOpacity>
 
-//         <TouchableOpacity
-//           style={styles.navItem}
-//           activeOpacity={0.7}
-//         >
-//           <View
-//             style={
-//               styles.activeNavIndicator
-//             }
-//           >
-//             <Icon
-//               name="library-add"
-//               size={22}
-//               color={
-//                 colors.primary ||
-//                 "#4F46E5"
-//               }
-//             />
-
-//             <Text
-//               style={
-//                 styles.navTextActive
-//               }
-//             >
-//               Add Courses
-//             </Text>
+//         <TouchableOpacity style={styles.navItem} activeOpacity={0.7}>
+//           <View style={styles.activeNavIndicator}>
+//             <Icon name="library-add" size={22} color={PRIMARY} />
+//             <Text style={styles.navTextActive}>Add Courses</Text>
 //           </View>
 //         </TouchableOpacity>
 
 //         <TouchableOpacity
 //           style={styles.navItem}
 //           activeOpacity={0.7}
-//           onPress={() =>
-//             navigation.navigate(
-//               "StudentCourses"
-//             )
-//           }
+//           onPress={() => navigation.navigate("StudentCourses")}
 //         >
-//           <Icon
-//             name="menu-book"
-//             size={22}
-//             color="#94A3B8"
-//           />
-
-//           <Text
-//             style={styles.navText}
-//           >
-//             Courses
-//           </Text>
+//           <Icon name="menu-book" size={22} color="#94A3B8" />
+//           <Text style={styles.navText}>Courses</Text>
 //         </TouchableOpacity>
 
 //         <TouchableOpacity
 //           style={styles.navItem}
 //           activeOpacity={0.7}
-//           onPress={() =>
-//             navigation.navigate(
-//               "StudentAllClasses"
-//             )
-//           }
+//           onPress={() => navigation.navigate("StudentAllClasses")}
 //         >
-//           <Icon
-//             name="school"
-//             size={22}
-//             color="#94A3B8"
-//           />
-
-//           <Text
-//             style={styles.navText}
-//           >
-//             Classes
-//           </Text>
+//           <Icon name="school" size={22} color="#94A3B8" />
+//           <Text style={styles.navText}>Classes</Text>
 //         </TouchableOpacity>
 //       </View>
 //     </SafeAreaView>
@@ -4665,10 +3738,6 @@ const styles = StyleSheet.create({
 //     flex: 1,
 //     backgroundColor: "#F8FAFC",
 //   },
-
-//   // =====================================================
-//   // HEADER
-//   // =====================================================
 
 //   header: {
 //     height: 60,
@@ -4705,14 +3774,9 @@ const styles = StyleSheet.create({
 //   logoText: {
 //     fontSize: 16,
 //     fontWeight: "700",
-//     color:
-//       colors.primary || "#4F46E5",
+//     color: PRIMARY,
 //     letterSpacing: -0.3,
 //   },
-
-//   // =====================================================
-//   // CONTENT
-//   // =====================================================
 
 //   content: {
 //     flex: 1,
@@ -4758,10 +3822,6 @@ const styles = StyleSheet.create({
 //     fontWeight: "500",
 //   },
 
-//   // =====================================================
-//   // COURSE CARD
-//   // =====================================================
-
 //   courseCard: {
 //     flexDirection: "row",
 //     alignItems: "center",
@@ -4771,18 +3831,13 @@ const styles = StyleSheet.create({
 //     marginBottom: 12,
 //     borderWidth: 1,
 //     borderColor: "#E2E8F0",
-
 //     ...Platform.select({
 //       ios: {
 //         shadowColor: "#0F172A",
-//         shadowOffset: {
-//           width: 0,
-//           height: 2,
-//         },
+//         shadowOffset: { width: 0, height: 2 },
 //         shadowOpacity: 0.04,
 //         shadowRadius: 8,
 //       },
-
 //       android: {
 //         elevation: 2,
 //       },
@@ -4835,10 +3890,6 @@ const styles = StyleSheet.create({
 //     marginTop: 5,
 //   },
 
-//   // =====================================================
-//   // CATALOG
-//   // =====================================================
-
 //   catalogContainer: {
 //     flex: 1,
 //   },
@@ -4867,8 +3918,8 @@ const styles = StyleSheet.create({
 //     borderColor: "#E2E8F0",
 //     borderRadius: 12,
 //     paddingHorizontal: 12,
-//     height: 44,
-//     marginBottom: 16,
+//     height: 48,
+//     marginBottom: 5,
 //   },
 
 //   searchIcon: {
@@ -4881,15 +3932,31 @@ const styles = StyleSheet.create({
 //     color: "#0F172A",
 //   },
 
+//   searchHint: {
+//     color: "#94A3B8",
+//     fontSize: 11,
+//     marginBottom: 12,
+//   },
+
+//   resultCount: {
+//     fontSize: 12,
+//     fontWeight: "700",
+//     color: "#64748B",
+//     marginBottom: 10,
+//   },
+
 //   availableCard: {
-//     flexDirection: "row",
-//     alignItems: "center",
 //     backgroundColor: "#FFFFFF",
 //     borderRadius: 14,
 //     padding: 14,
-//     marginBottom: 10,
+//     marginBottom: 12,
 //     borderWidth: 1,
 //     borderColor: "#E2E8F0",
+//   },
+
+//   availableCardTop: {
+//     flexDirection: "row",
+//     alignItems: "center",
 //   },
 
 //   availableIconBox: {
@@ -4905,14 +3972,13 @@ const styles = StyleSheet.create({
 //   availableSubtext: {
 //     fontSize: 12,
 //     color: "#64748B",
-//     marginTop: 2,
+//     marginTop: 3,
 //   },
 
 //   addBtn: {
 //     flexDirection: "row",
 //     alignItems: "center",
-//     backgroundColor:
-//       colors.primary || "#4F46E5",
+//     backgroundColor: PRIMARY,
 //     paddingHorizontal: 14,
 //     paddingVertical: 8,
 //     borderRadius: 8,
@@ -4927,9 +3993,52 @@ const styles = StyleSheet.create({
 //     marginLeft: 2,
 //   },
 
-//   // =====================================================
-//   // EMPTY
-//   // =====================================================
+//   codesContainer: {
+//     marginTop: 12,
+//     borderTopWidth: 1,
+//     borderTopColor: "#F1F5F9",
+//     paddingTop: 10,
+//   },
+
+//   codeBox: {
+//     backgroundColor: "#F8FAFC",
+//     borderRadius: 9,
+//     padding: 10,
+//     marginBottom: 7,
+//     borderWidth: 1,
+//     borderColor: "#E2E8F0",
+//   },
+
+//   codeHeader: {
+//     flexDirection: "row",
+//     alignItems: "center",
+//   },
+
+//   courseCodeText: {
+//     fontSize: 13,
+//     fontWeight: "800",
+//     color: PRIMARY,
+//     marginLeft: 6,
+//   },
+
+//   codeDetail: {
+//     fontSize: 11,
+//     color: "#64748B",
+//     marginTop: 4,
+//   },
+
+//   codeDescription: {
+//     fontSize: 11,
+//     color: "#64748B",
+//     marginTop: 5,
+//     lineHeight: 16,
+//   },
+
+//   noCodesText: {
+//     fontSize: 11,
+//     color: "#94A3B8",
+//     marginTop: 10,
+//   },
 
 //   emptyCard: {
 //     alignItems: "center",
@@ -4967,34 +4076,23 @@ const styles = StyleSheet.create({
 //     lineHeight: 18,
 //   },
 
-//   // =====================================================
-//   // FLOATING BUTTON
-//   // =====================================================
-
 //   floatingBtn: {
 //     position: "absolute",
 //     right: 20,
 //     bottom: 80,
 //     flexDirection: "row",
 //     alignItems: "center",
-//     backgroundColor:
-//       colors.primary || "#4F46E5",
+//     backgroundColor: PRIMARY,
 //     paddingHorizontal: 20,
 //     paddingVertical: 14,
 //     borderRadius: 30,
-
 //     ...Platform.select({
 //       ios: {
-//         shadowColor:
-//           colors.primary || "#4F46E5",
-//         shadowOffset: {
-//           width: 0,
-//           height: 6,
-//         },
+//         shadowColor: PRIMARY,
+//         shadowOffset: { width: 0, height: 6 },
 //         shadowOpacity: 0.35,
 //         shadowRadius: 10,
 //       },
-
 //       android: {
 //         elevation: 8,
 //       },
@@ -5008,14 +4106,9 @@ const styles = StyleSheet.create({
 //     marginLeft: 6,
 //   },
 
-//   // =====================================================
-//   // UPLOAD MODAL
-//   // =====================================================
-
 //   modalOverlay: {
 //     flex: 1,
-//     backgroundColor:
-//       "rgba(15, 23, 42, 0.55)",
+//     backgroundColor: "rgba(15, 23, 42, 0.55)",
 //     justifyContent: "flex-end",
 //   },
 
@@ -5198,8 +4291,7 @@ const styles = StyleSheet.create({
 //   uploadButton: {
 //     height: 50,
 //     borderRadius: 12,
-//     backgroundColor:
-//       colors.primary || "#4F46E5",
+//     backgroundColor: PRIMARY,
 //     flexDirection: "row",
 //     justifyContent: "center",
 //     alignItems: "center",
@@ -5228,10 +4320,6 @@ const styles = StyleSheet.create({
 //     fontWeight: "700",
 //     color: "#64748B",
 //   },
-
-//   // =====================================================
-//   // FETCH CONTENT MODAL
-//   // =====================================================
 
 //   contentModalContainer: {
 //     backgroundColor: "#FFFFFF",
@@ -5266,14 +4354,9 @@ const styles = StyleSheet.create({
 //   contentCountText: {
 //     fontSize: 13,
 //     fontWeight: "700",
-//     color:
-//       colors.primary || "#4F46E5",
+//     color: PRIMARY,
 //     marginLeft: 8,
 //   },
-
-//   // =====================================================
-//   // CONTENT CARD
-//   // =====================================================
 
 //   contentCard: {
 //     backgroundColor: "#FFFFFF",
@@ -5341,8 +4424,7 @@ const styles = StyleSheet.create({
 //     flexDirection: "row",
 //     alignItems: "center",
 //     justifyContent: "center",
-//     backgroundColor:
-//       colors.primary || "#4F46E5",
+//     backgroundColor: PRIMARY,
 //     borderRadius: 10,
 //     paddingVertical: 11,
 //     marginTop: 12,
@@ -5354,10 +4436,6 @@ const styles = StyleSheet.create({
 //     fontWeight: "800",
 //     marginLeft: 6,
 //   },
-
-//   // =====================================================
-//   // NO CONTENT
-//   // =====================================================
 
 //   noContentBox: {
 //     alignItems: "center",
@@ -5408,10 +4486,6 @@ const styles = StyleSheet.create({
 //     color: "#475569",
 //   },
 
-//   // =====================================================
-//   // BOTTOM NAV
-//   // =====================================================
-
 //   bottomNav: {
 //     flexDirection: "row",
 //     justifyContent: "space-around",
@@ -5445,8 +4519,7 @@ const styles = StyleSheet.create({
 
 //   navTextActive: {
 //     fontSize: 11,
-//     color:
-//       colors.primary || "#4F46E5",
+//     color: PRIMARY,
 //     fontWeight: "700",
 //     marginTop: 3,
 //   },
