@@ -739,13 +739,17 @@ Select * from LT_Room_Schedule
 Select * from Student_Friend
 Select * from Study_Group_Invitation
 
+Select * from Request where tutor_id=1018 and course_id=1
 Select * from Student_Schedule where student_id=1034
 Select * from Schedule where tutor_id=1018
 
+Update Request set class_date='2026-12-04' where request_id=5236
 Update Tutor_Course set is_completed=0 where course_id=1
 Update Request set class_date='2026-11-29' where request_id=3028
 Update Request set class_date='2026-11-29' where request_id=5216
 UPDATE Tutor_Course SET grade_verification_status='Verified'
+DELETE FROM Request WHERE request_id >= 5256;
+
 Delete from Users where user_id=2039
 Delete from Tutor where user_id=2039
 Delete Request where request_id=5200
