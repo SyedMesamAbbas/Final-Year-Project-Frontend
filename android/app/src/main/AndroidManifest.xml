@@ -17,16 +17,7 @@
       <meta-data
       android:name="com.google.android.geo.API_KEY"
       android:value="AIzaSyCdmIHvKSHu-vKEeN0hcvjQrOtr8row6qE"/>
-    <!-- <application
-      android:name=".MainApplication"
-      android:label="@string/app_name"
-      android:icon="@mipmap/ic_launcher"
-      android:roundIcon="@mipmap/ic_launcher_round"
-      android:allowBackup="false"
-      android:theme="@style/AppTheme"
-      android:usesCleartextTraffic="${usesCleartextTraffic}"
-      android:supportsRtl="true"> -->
-      
+    
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"
@@ -41,3 +32,13 @@
       </activity>
     </application>
 </manifest>
+<!-- <application
+      android:name=".MainApplication"
+      android:label="@string/app_name"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:allowBackup="false"
+      android:theme="@style/AppTheme"
+      android:usesCleartextTraffic="${usesCleartextTraffic}"
+      android:supportsRtl="true"> -->
+      

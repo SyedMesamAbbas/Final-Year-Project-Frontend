@@ -1,5 +1,4 @@
-
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
   View,
   StyleSheet,
@@ -8,35 +7,44 @@ import {
   Alert,
   ActivityIndicator,
   TouchableOpacity,
+  TextInput,
+  Keyboard,
   StatusBar,
   Platform,
-  TextInput,
-  FlatList,
-  Keyboard,
 } from "react-native";
-
 import MapView, { Marker, UrlTile } from "react-native-maps";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Icon from "react-native-vector-icons/MaterialIcons";
-
 import { BASE_URL } from "../../config/api";
 import colors from "../utils/colors";
 
 const PRIMARY_COLOR = colors?.primary || "#4F46E5";
 
-const DEFAULT_REGION = {
-  latitude: 33.6844,
-  longitude: 73.0479,
-  latitudeDelta: 0.05,
-  longitudeDelta: 0.05,
+// Pakistan bounding box (approx.)
+const PK_BOUNDS = {
+  minLat: 23.6,
+  maxLat: 37.1,
+  minLng: 60.8,
+  maxLng: 77.9,
 };
+
+const isInPakistan = (lat, lng) =>
+  lat >= PK_BOUNDS.minLat &&
+  lat <= PK_BOUNDS.maxLat &&
+  lng >= PK_BOUNDS.minLng &&
+  lng <= PK_BOUNDS.maxLng;
 
 const MapScreen = ({ navigation, route }) => {
   const mapRef = useRef(null);
+  const searchRequestId = useRef(0);
+  const debounceRef = useRef(null);
 
-  const userId = route.params?.userId;
-
-  const [region, setRegion] = useState(DEFAULT_REGION);
+  const [region] = useState({
+    latitude: 33.6844,
+    longitude: 73.0479,
+    latitudeDelta: 0.05,
+    longitudeDelta: 0.05,
+  });
 
   const [marker, setMarker] = useState({
     latitude: 33.6844,
@@ -45,138 +53,180 @@ const MapScreen = ({ navigation, route }) => {
 
   const [loading, setLoading] = useState(false);
 
-  // Search states
-  const [searchText, setSearchText] = useState("");
-  const [suggestions, setSuggestions] = useState([]);
+  // Search state
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [noResults, setNoResults] = useState(false);
 
-  // Search locations using OpenStreetMap Nominatim
-  const searchLocation = async (text) => {
-    setSearchText(text);
-
-    if (!text.trim() || text.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
+  // ---------- Search (Pakistan only) ----------
+  const searchPlaces = useCallback(async (text) => {
+    const requestId = ++searchRequestId.current;
 
     try {
       setSearching(true);
+      setNoResults(false);
 
       const url =
-        `https://nominatim.openstreetmap.org/search?` +
-        `q=${encodeURIComponent(text.trim())}` +
-        `&format=jsonv2&addressdetails=1&limit=7`;
+        `https://nominatim.openstreetmap.org/search?format=json` +
+        `&q=${encodeURIComponent(text)}` +
+        `&countrycodes=pk` +
+        `&viewbox=${PK_BOUNDS.minLng},${PK_BOUNDS.maxLat},${PK_BOUNDS.maxLng},${PK_BOUNDS.minLat}` +
+        `&bounded=1` +
+        `&addressdetails=1` +
+        `&accept-language=en` +
+        `&limit=6`;
 
       const response = await fetch(url, {
-        method: "GET",
         headers: {
           Accept: "application/json",
-          "User-Agent": "HouseOfTutorApp/1.0",
+          "User-Agent": "TutorApp/1.0 (location-picker)",
         },
       });
 
-      if (!response.ok) {
-        throw new Error("Unable to search location");
-      }
-
       const data = await response.json();
 
-      setSuggestions(data || []);
+      // Ignore stale responses
+      if (requestId !== searchRequestId.current) return;
+
+      // Extra safety: keep only results inside Pakistan
+      const filtered = (Array.isArray(data) ? data : []).filter((item) => {
+        const lat = parseFloat(item.lat);
+        const lng = parseFloat(item.lon);
+        const countryOk =
+          !item.address?.country_code ||
+          item.address.country_code.toLowerCase() === "pk";
+        return countryOk && isInPakistan(lat, lng);
+      });
+
+      setResults(filtered);
+      setNoResults(filtered.length === 0);
     } catch (error) {
-      console.log("LOCATION SEARCH ERROR:", error);
-      setSuggestions([]);
+      if (requestId !== searchRequestId.current) return;
+      console.log("Search error:", error);
+      setResults([]);
+      setNoResults(false);
+      Alert.alert("Search Error", "Could not search right now. Check your internet connection.");
     } finally {
-      setSearching(false);
+      if (requestId === searchRequestId.current) {
+        setSearching(false);
+      }
     }
-  };
+  }, []);
 
-  // Select searched location
-  const selectLocation = (item) => {
-    const latitude = parseFloat(item.lat);
-    const longitude = parseFloat(item.lon);
+  // Debounced search while typing
+  const handleQueryChange = (text) => {
+    setQuery(text);
+    setNoResults(false);
 
-    if (isNaN(latitude) || isNaN(longitude)) {
-      Alert.alert("Error", "Invalid location coordinates");
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    if (text.trim().length < 3) {
+      searchRequestId.current++; // cancel pending
+      setResults([]);
+      setSearching(false);
       return;
     }
 
-    const newRegion = {
-      latitude,
-      longitude,
-      latitudeDelta: 0.01,
-      longitudeDelta: 0.01,
-    };
-
-    setMarker({
-      latitude,
-      longitude,
-    });
-
-    setRegion(newRegion);
-
-    mapRef.current?.animateToRegion(newRegion, 1000);
-
-    setSearchText(item.display_name || "");
-    setSuggestions([]);
-
-    Keyboard.dismiss();
+    debounceRef.current = setTimeout(() => {
+      searchPlaces(text.trim());
+    }, 700);
   };
 
-  // Manually select location on map
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  const handleSubmitSearch = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (query.trim().length >= 2) {
+      searchPlaces(query.trim());
+    }
+  };
+
+  const clearSearch = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    searchRequestId.current++;
+    setQuery("");
+    setResults([]);
+    setNoResults(false);
+    setSearching(false);
+  };
+
+  const handleSelectResult = (item) => {
+    const latitude = parseFloat(item.lat);
+    const longitude = parseFloat(item.lon);
+
+    setMarker({ latitude, longitude });
+    setQuery(item.display_name.split(",").slice(0, 2).join(",").trim());
+    setResults([]);
+    setNoResults(false);
+    Keyboard.dismiss();
+
+    mapRef.current?.animateToRegion(
+      {
+        latitude,
+        longitude,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      },
+      600
+    );
+  };
+
+  // ---------- Map press ----------
   const handleMapPress = (event) => {
     const { coordinate } = event.nativeEvent;
 
-    setMarker({
-      latitude: coordinate.latitude,
-      longitude: coordinate.longitude,
-    });
+    if (!isInPakistan(coordinate.latitude, coordinate.longitude)) {
+      Alert.alert("Outside Pakistan", "Please select a location within Pakistan.");
+      return;
+    }
+
+    Keyboard.dismiss();
+    setResults([]);
+    setNoResults(false);
+    setMarker(coordinate);
   };
 
-  // Confirm and save location
+  // ---------- Submit ----------
   const handleSubmit = async () => {
     try {
       setLoading(true);
 
-      const userIdSafe = userId;
+      const userIdSafe = route?.params?.userId;
 
       console.log("UserId:", userIdSafe);
       console.log("Marker:", marker);
+
+      if (!isInPakistan(marker.latitude, marker.longitude)) {
+        Alert.alert("Outside Pakistan", "Please select a location within Pakistan.");
+        return;
+      }
+
+      await AsyncStorage.setItem("latitude", marker.latitude.toString());
+      await AsyncStorage.setItem("longitude", marker.longitude.toString());
+
+      console.log("Saved Lat/Lng:", marker.latitude, marker.longitude);
 
       if (!userIdSafe) {
         Alert.alert("Error", "UserId not received from signup");
         return;
       }
 
-      await AsyncStorage.setItem(
-        "latitude",
-        marker.latitude.toString()
-      );
-
-      await AsyncStorage.setItem(
-        "longitude",
-        marker.longitude.toString()
-      );
-
-      console.log(
-        "Saved Lat/Lng:",
-        marker.latitude,
-        marker.longitude
-      );
-
-      const response = await fetch(
-        `${BASE_URL}/Auth/update-location`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            userId: userIdSafe,
-            latitude: marker.latitude,
-            longitude: marker.longitude,
-          }),
-        }
-      );
+      const response = await fetch(`${BASE_URL}/Auth/update-location`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userId: userIdSafe,
+          latitude: marker.latitude,
+          longitude: marker.longitude,
+        }),
+      });
 
       const data = await response.json();
 
@@ -192,136 +242,57 @@ const MapScreen = ({ navigation, route }) => {
           ]
         );
       } else {
-        Alert.alert(
-          "Warning",
-          data.message || "Saved locally but server failed"
-        );
+        Alert.alert("Warning", data.message || "Saved locally but server failed");
       }
     } catch (error) {
-      console.log("SUBMIT LOCATION ERROR:", error);
+      console.log("ERROR:", error);
       Alert.alert("Error", error.message);
     } finally {
       setLoading(false);
     }
   };
 
-  // Render search suggestion
-  const renderSuggestion = ({ item }) => {
-    return (
-      <TouchableOpacity
-        style={styles.suggestionItem}
-        onPress={() => selectLocation(item)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.suggestionIcon}>
-          <Icon
-            name="location-on"
-            size={22}
-            color={PRIMARY_COLOR}
-          />
-        </View>
-
-        <View style={styles.suggestionTextContainer}>
-          <Text
-            style={styles.suggestionTitle}
-            numberOfLines={1}
-          >
-            {item.name || item.display_name?.split(",")[0]}
-          </Text>
-
-          <Text
-            style={styles.suggestionAddress}
-            numberOfLines={2}
-          >
-            {item.display_name}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const showDropdown = results.length > 0 || noResults;
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="#FFFFFF"
-      />
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {/* Header */}
+      {/* Header + Search */}
       <View style={styles.headerCard}>
         <View style={styles.headerTextRow}>
           <View style={styles.headerIconCircle}>
-            <Icon
-              name="my-location"
-              size={20}
-              color={PRIMARY_COLOR}
-            />
+            <Icon name="my-location" size={20} color={PRIMARY_COLOR} />
           </View>
-
-          <View style={styles.headerTextContainer}>
-            <Text style={styles.title}>
-              Select Your Location
-            </Text>
-
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Select Your Location</Text>
             <Text style={styles.subtitle}>
-              Search your area or tap on the map to select your location
+              Search or tap on the map to drop a pin (Pakistan only)
             </Text>
           </View>
         </View>
 
-        {/* Search Input */}
-        <View style={styles.searchContainer}>
-          <Icon
-            name="search"
-            size={23}
-            color="#64748B"
-          />
-
+        <View style={styles.searchBar}>
+          <Icon name="search" size={20} color="#64748B" />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search city, area, street..."
+            placeholder="Search city, area or address in Pakistan"
             placeholderTextColor="#94A3B8"
-            value={searchText}
-            onChangeText={searchLocation}
-            autoCorrect={false}
+            value={query}
+            onChangeText={handleQueryChange}
+            onSubmitEditing={handleSubmitSearch}
             returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
           />
-
           {searching ? (
-            <ActivityIndicator
-              size="small"
-              color={PRIMARY_COLOR}
-            />
-          ) : searchText.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => {
-                setSearchText("");
-                setSuggestions([]);
-                Keyboard.dismiss();
-              }}
-            >
-              <Icon
-                name="close"
-                size={22}
-                color="#64748B"
-              />
+            <ActivityIndicator size="small" color={PRIMARY_COLOR} />
+          ) : query.length > 0 ? (
+            <TouchableOpacity onPress={clearSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Icon name="close" size={20} color="#64748B" />
             </TouchableOpacity>
           ) : null}
         </View>
-
-        {/* Search Suggestions */}
-        {suggestions.length > 0 && (
-          <View style={styles.suggestionsContainer}>
-            <FlatList
-              data={suggestions}
-              keyExtractor={(item) => item.place_id.toString()}
-              renderItem={renderSuggestion}
-              keyboardShouldPersistTaps="handled"
-              nestedScrollEnabled
-              style={styles.suggestionsList}
-            />
-          </View>
-        )}
       </View>
 
       {/* Map */}
@@ -329,92 +300,108 @@ const MapScreen = ({ navigation, route }) => {
         <MapView
           ref={mapRef}
           style={styles.map}
-          initialRegion={DEFAULT_REGION}
+          initialRegion={region}
           onPress={handleMapPress}
           showsUserLocation={false}
+          mapType={Platform.OS === "android" ? "none" : "standard"}
+          minZoomLevel={4}
+          onPanDrag={Keyboard.dismiss}
         >
           <UrlTile
             urlTemplate="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             maximumZ={19}
-            tileSize={256}
+            flipY={false}
           />
 
           <Marker coordinate={marker}>
             <View style={styles.customMarkerContainer}>
               <View style={styles.markerBadge}>
-                <Icon
-                  name="location-on"
-                  size={28}
-                  color="#EF4444"
-                />
+                <Icon name="location-on" size={28} color="#EF4444" />
               </View>
-
               <View style={styles.markerPinPulse} />
             </View>
           </Marker>
         </MapView>
 
-        {/* Map Instruction */}
-        <View style={styles.instructionBadge}>
-          <Icon
-            name="touch-app"
-            size={16}
-            color="#475569"
-          />
+        {/* Instruction badge (hidden while results are open) */}
+        {!showDropdown && (
+          <View style={styles.instructionBadge} pointerEvents="none">
+            <Icon name="touch-app" size={16} color="#475569" />
+            <Text style={styles.instructionText}>
+              Tap anywhere to update marker location
+            </Text>
+          </View>
+        )}
 
-          <Text style={styles.instructionText}>
-            Tap anywhere to update marker location
-          </Text>
-        </View>
+        {/* Search results dropdown */}
+        {showDropdown && (
+          <View style={styles.resultsCard}>
+            {results.map((item, index) => {
+              const parts = item.display_name.split(",");
+              const primary = parts[0]?.trim();
+              const secondary = parts.slice(1).join(",").trim();
+              return (
+                <TouchableOpacity
+                  key={`${item.place_id}-${index}`}
+                  style={[
+                    styles.resultRow,
+                    index === results.length - 1 && styles.resultRowLast,
+                  ]}
+                  onPress={() => handleSelectResult(item)}
+                  activeOpacity={0.7}
+                >
+                  <Icon name="place" size={20} color={PRIMARY_COLOR} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.resultPrimary} numberOfLines={1}>
+                      {primary}
+                    </Text>
+                    {!!secondary && (
+                      <Text style={styles.resultSecondary} numberOfLines={2}>
+                        {secondary}
+                      </Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+
+            {noResults && (
+              <View style={styles.noResultsRow}>
+                <Icon name="search-off" size={20} color="#94A3B8" />
+                <Text style={styles.noResultsText}>
+                  No places found in Pakistan. Try a different name.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
       </View>
 
       {/* Bottom Card */}
       <View style={styles.bottomCard}>
-        {/* Coordinates */}
         <View style={styles.coordsRow}>
           <View style={styles.coordChip}>
             <Text style={styles.coordLabel}>LAT</Text>
-
-            <Text style={styles.coordValue}>
-              {marker.latitude.toFixed(6)}
-            </Text>
+            <Text style={styles.coordValue}>{marker.latitude.toFixed(4)}</Text>
           </View>
-
           <View style={styles.coordChip}>
             <Text style={styles.coordLabel}>LNG</Text>
-
-            <Text style={styles.coordValue}>
-              {marker.longitude.toFixed(6)}
-            </Text>
+            <Text style={styles.coordValue}>{marker.longitude.toFixed(4)}</Text>
           </View>
         </View>
 
-        {/* Confirm Button */}
         <TouchableOpacity
-          style={[
-            styles.confirmBtn,
-            loading && styles.confirmBtnDisabled,
-          ]}
+          style={[styles.confirmBtn, loading && styles.confirmBtnDisabled]}
           onPress={handleSubmit}
           activeOpacity={0.85}
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator
-              size="small"
-              color="#FFFFFF"
-            />
+            <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <>
-              <Icon
-                name="check-circle-outline"
-                size={20}
-                color="#FFFFFF"
-              />
-
-              <Text style={styles.confirmBtnText}>
-                Confirm Location
-              </Text>
+              <Icon name="check-circle-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.confirmBtnText}>Confirm Location</Text>
             </>
           )}
         </TouchableOpacity>
@@ -425,35 +412,32 @@ const MapScreen = ({ navigation, route }) => {
 
 export default MapScreen;
 
-// Styles
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F8FAFC",
   },
 
-  // Header
+  // Header Card
   headerCard: {
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
     zIndex: 10,
-    elevation: 5,
+    elevation: 3,
   },
-
   headerTextRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 14,
   },
-
-  headerTextContainer: {
-    flex: 1,
-  },
-
   headerIconCircle: {
     width: 40,
     height: 40,
@@ -464,118 +448,113 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   title: {
     fontSize: 18,
     fontWeight: "700",
     color: "#0F172A",
     letterSpacing: -0.3,
   },
-
   subtitle: {
     fontSize: 12,
     color: "#64748B",
     marginTop: 2,
   },
 
-  // Search
-  searchContainer: {
-    height: 48,
-    backgroundColor: "#F8FAFC",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    paddingHorizontal: 12,
+  // Search bar
+  searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-  },
-
-  searchInput: {
-    flex: 1,
-    height: 48,
-    fontSize: 14,
-    color: "#0F172A",
-  },
-
-  suggestionsContainer: {
-    marginTop: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#F1F5F9",
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    maxHeight: 220,
+    paddingHorizontal: 12,
+    height: 46,
+    marginTop: 12,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: "#0F172A",
+    paddingVertical: 0,
+  },
+
+  // Results dropdown
+  resultsCard: {
+    position: "absolute",
+    top: 8,
+    left: 16,
+    right: 16,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 8,
     overflow: "hidden",
+    zIndex: 20,
   },
-
-  suggestionsList: {
-    maxHeight: 220,
-  },
-
-  suggestionItem: {
+  resultRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#F1F5F9",
   },
-
-  suggestionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#EEF2FF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
+  resultRowLast: {
+    borderBottomWidth: 0,
   },
-
-  suggestionTextContainer: {
-    flex: 1,
-  },
-
-  suggestionTitle: {
+  resultPrimary: {
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "600",
     color: "#0F172A",
   },
-
-  suggestionAddress: {
-    fontSize: 11,
+  resultSecondary: {
+    fontSize: 12,
     color: "#64748B",
-    marginTop: 3,
+    marginTop: 2,
+  },
+  noResultsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  noResultsText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#64748B",
   },
 
-  // Map
+  // Map Canvas
   mapContainer: {
     flex: 1,
     position: "relative",
   },
-
   map: {
     flex: 1,
   },
-
   customMarkerContainer: {
     alignItems: "center",
     justifyContent: "center",
   },
-
   markerBadge: {
     backgroundColor: "#FFFFFF",
     borderRadius: 20,
     padding: 4,
     shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 5,
     elevation: 5,
   },
-
   markerPinPulse: {
     width: 8,
     height: 8,
@@ -584,30 +563,33 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // Instruction
+  // Instruction Badge
   instructionBadge: {
     position: "absolute",
     top: 14,
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.92)",
+    backgroundColor: "rgba(255, 255, 255, 0.92)",
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
     gap: 6,
     borderWidth: 1,
     borderColor: "#E2E8F0",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
     elevation: 3,
   },
-
   instructionText: {
     fontSize: 12,
     fontWeight: "600",
     color: "#334155",
   },
 
-  // Bottom Card
+  // Bottom Card & Action Button
   bottomCard: {
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 20,
@@ -617,15 +599,17 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === "ios" ? 20 : 16,
     borderTopWidth: 1,
     borderTopColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
     elevation: 8,
   },
-
   coordsRow: {
     flexDirection: "row",
     gap: 12,
     marginBottom: 14,
   },
-
   coordChip: {
     flex: 1,
     flexDirection: "row",
@@ -638,20 +622,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
   },
-
   coordLabel: {
     fontSize: 11,
     fontWeight: "700",
     color: "#64748B",
   },
-
   coordValue: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
     color: PRIMARY_COLOR,
   },
-
-  // Confirm Button
   confirmBtn: {
     backgroundColor: PRIMARY_COLOR,
     borderRadius: 12,
@@ -660,13 +640,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+    shadowColor: PRIMARY_COLOR,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
     elevation: 4,
   },
-
   confirmBtnDisabled: {
     opacity: 0.7,
   },
-
   confirmBtnText: {
     color: "#FFFFFF",
     fontSize: 15,

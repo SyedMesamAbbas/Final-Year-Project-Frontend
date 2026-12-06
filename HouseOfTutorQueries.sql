@@ -717,6 +717,7 @@ Select * from Request where student_id=1034 and Status='Complete'
 --1040 and 2031
 Update Tutor set Latitude= 33.6433 where user_id=2043
 Update Student set Longitude=73.0602 where user_id=2048
+
 Select * from Users
 Select * from Student
 Select * from Tutor
@@ -738,7 +739,64 @@ Select * from LT_Room
 Select * from LT_Room_Schedule
 Select * from Student_Friend
 Select * from Study_Group_Invitation
+Select * from Request_Course_Plan
+Select * from Request_Group
 
+Select * from Request where course_id=5 and tutor_id=1018 and student_id=1034
+Update Tutor_Course set is_completed='0' where tutor_id=1018 and course_id=5
+Update Tutor_Course set completed_date=Null where tutor_id=1018 and course_id=5
+Select * from Request where tutor_id=1018 and course_id=5
+Update Request set Status='Expired' where request_id=5290
+Update Request set Status='Expired' where request_id=5305
+Update Request set Status='Complete' where request_id=5305
+Update Request set Status='Complete' where tutor_id=1018 and course_id=5
+----Insert into Request (1034,1018,5,GETDATE(), 'Complete','5:00-6:00 pm','2026-12-28','Mon','Normal',Null,'FullTime',Null,Null,1025,1,Null,Null,Null,Null)
+INSERT INTO Request (
+    student_id,
+    tutor_id,
+    course_id,
+    request_date,
+    Status,
+    Time,
+    class_date,
+    day,
+    request_type,
+    parent_request_id,
+    learning_mode,
+    learning_duration,
+    learning_duration_unit,
+    request_group_id,
+    tutor_sequence,
+    response_deadline,
+    study_group_id,
+    original_class_date
+)
+VALUES (
+    1034,
+    1018,
+    5,
+    '2026-12-03 20:35:10.217',
+    'Complete',
+    '5:00-6:00 pm',
+    '2027-01-30',
+    'Sat',
+    'Normal',
+    NULL,
+    'FullTime',
+    NULL,
+    NULL,
+    1025,
+    1,
+    NULL,
+    NULL,
+    NULL
+);
+
+
+
+update Request set class_date='2026-12-04' where course_id=3 and tutor_id=1018 and student_id=1034
+Select * from Request where request_id=5326
+Select * from Request where request_id=5236
 Select * from Request where tutor_id=1018 and course_id=1
 Select * from Student_Schedule where student_id=1034
 Select * from Schedule where tutor_id=1018
