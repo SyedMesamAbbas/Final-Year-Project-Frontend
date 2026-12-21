@@ -807,7 +807,7 @@ Update Request set class_date='2026-11-29' where request_id=3028
 Update Request set class_date='2026-11-29' where request_id=5216
 UPDATE Tutor_Course SET grade_verification_status='Verified'
 DELETE FROM Request WHERE request_id >= 5256;
-
+Delete from Student_Course_Fee where fee_id=10
 Delete from Users where user_id=2039
 Delete from Tutor where user_id=2039
 Delete Request where request_id=5200
