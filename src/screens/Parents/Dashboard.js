@@ -22,6 +22,7 @@ import colors from "../utils/colors";
 
 // --- Sub-components for clean architecture ---
 
+import { UpdatesBanner } from "../Attendance/Updates";
 const ChildCard = ({ item, onPress }) => (
   <TouchableOpacity
     activeOpacity={0.7}
@@ -189,6 +190,7 @@ const ParentChildren = ({ navigation }) => {
           }
           ListHeaderComponent={
             <View style={styles.screenHeader}>
+              <UpdatesBanner navigation={navigation} />
               <Text style={styles.title}>My Children</Text>
               <Text style={styles.subtitle}>
                 Select a child profile to view academic details and metrics

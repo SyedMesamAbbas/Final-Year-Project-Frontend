@@ -1,4 +1,3 @@
-
 import React, {useEffect, useState} from "react";
 import {
   View,
@@ -23,6 +22,7 @@ import Icon from "react-native-vector-icons/MaterialIcons";
 import colors from "../utils/colors";
 import {BASE_URL} from "../../config/api";
 
+import { TopicListInput } from "../Attendance/TopicScreens";
 const PRIMARY_COLOR = colors?.primary || "#1E8E7E";
 
 const AdminSubjectScreen = ({navigation}) => {
@@ -56,6 +56,8 @@ const AdminSubjectScreen = ({navigation}) => {
   // =====================================================
   // FETCH SUBJECTS
   // =====================================================
+
+  const [topics, setTopics] = useState([]);
 
   const fetchSubjects = async (isPullToRefresh = false) => {
     try {
@@ -115,6 +117,7 @@ const AdminSubjectScreen = ({navigation}) => {
   // =====================================================
 
   const resetForm = () => {
+    setTopics([]);
     setCourseTitle("");
     setInstitute("");
     setCourseCode("");
@@ -332,6 +335,9 @@ const AdminSubjectScreen = ({navigation}) => {
         standardDurationWeeks: duration,
 
         standardClassesPerWeek: classesPerWeek,
+        topics: topics
+          .map(name => ({ topicName: name.trim() }))
+          .filter(topic => topic.topicName),
       };
 
       console.log(
@@ -713,6 +719,15 @@ const AdminSubjectScreen = ({navigation}) => {
             ))}
           </View>
         )}
+
+        {/* TOPICS */}
+        <TouchableOpacity
+          style={styles.topicsButton}
+          onPress={() => navigation.navigate("AdminTopics", {courseId: subjectId})}
+          activeOpacity={0.7}>
+          <Icon name="list" size={18} color={PRIMARY_COLOR} />
+          <Text style={styles.topicsButtonText}>Manage Topics</Text>
+        </TouchableOpacity>
 
         {/* RATES */}
 
@@ -1344,6 +1359,8 @@ const AdminSubjectScreen = ({navigation}) => {
 
               </View>
 
+              <TopicListInput topics={topics} onChange={setTopics} disabled={saving} />
+
               {/* MODAL BUTTONS */}
 
               <View style={styles.modalFooter}>
@@ -1440,6 +1457,9 @@ const AdminSubjectScreen = ({navigation}) => {
 // =====================================================
 
 const styles = StyleSheet.create({
+  topicsButton: {flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    borderWidth: 1, borderColor: PRIMARY_COLOR, borderRadius: 10, paddingVertical: 9, marginTop: 10},
+  topicsButtonText: {color: PRIMARY_COLOR, fontWeight: "700"},
   container: {
     flex: 1,
     backgroundColor: colors?.background || "#F4F4F4",
@@ -2090,7 +2110,6 @@ const styles = StyleSheet.create({
 });
 
 export default AdminSubjectScreen;
-
 
 
 

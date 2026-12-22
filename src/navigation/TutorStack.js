@@ -17,6 +17,9 @@ import PaymentScreen from "../screens/Tutor/TutorPaymentScreen"
 import CancelClasses from "../screens/Tutor/TutorCancelClasses"
 
 
+import { TutorGroups, TutorGroup, ClassForm } from "../screens/Attendance/TutorAttendance";
+import { AttendanceReport } from "../screens/Attendance/AttendanceViews";
+import { MakeupList, MakeupDetail, MakeupCreate } from "../screens/Attendance/MakeupScreens";
 const Stack = createNativeStackNavigator();
 
 const TutorStack = () => {
@@ -40,6 +43,13 @@ const TutorStack = () => {
         <Stack.Screen name="Notification" component={Notification} />
         <Stack.Screen name="PaymentScreen" component={PaymentScreen} />
         <Stack.Screen name="CancelClasses" component={CancelClasses} />
+      <Stack.Screen name="TutorGroups" component={TutorGroups} />
+      <Stack.Screen name="TutorGroup" component={TutorGroup} />
+      <Stack.Screen name="ClassForm" component={ClassForm} />
+      <Stack.Screen name="AttendanceReport" component={AttendanceReport} />
+      <Stack.Screen name="MakeupList" component={MakeupList} initialParams={{ role: "tutor" }} />
+      <Stack.Screen name="MakeupDetail" component={MakeupDetail} />
+      <Stack.Screen name="MakeupCreate" component={MakeupCreate} />
     </Stack.Navigator>
   );
 };

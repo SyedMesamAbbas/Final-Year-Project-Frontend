@@ -18,6 +18,10 @@ import StudentFriendList from "../screens/Student/StudentFriendList"
 import StudentGroup from '../screens/Student/StudentGroup';
 
 
+import { MyAttendance, AttendanceReport } from "../screens/Attendance/AttendanceViews";
+import { MakeupList, MakeupDetail } from "../screens/Attendance/MakeupScreens";
+import { Updates } from "../screens/Attendance/Updates";
+import { GroupClasses } from "../screens/Attendance/GroupClasses";
 const Stack = createNativeStackNavigator();
 
 const StudentDrawerNavigator = () => {
@@ -39,6 +43,12 @@ const StudentDrawerNavigator = () => {
       <Stack.Screen name="StudentAddFiend" component={StudentAddFiend} />
       <Stack.Screen name="StudentFriendList" component={StudentFriendList} />
       <Stack.Screen name="StudentGroup" component={StudentGroup}/>
+      <Stack.Screen name="MyAttendance" component={MyAttendance} />
+      <Stack.Screen name="AttendanceReport" component={AttendanceReport} />
+      <Stack.Screen name="MakeupList" component={MakeupList} initialParams={{ role: "student" }} />
+      <Stack.Screen name="MakeupDetail" component={MakeupDetail} />
+      <Stack.Screen name="Updates" component={Updates} initialParams={{ role: "student" }} />
+      <Stack.Screen name="GroupClasses" component={GroupClasses} />
     </Stack.Navigator>
   );
 };

@@ -9,6 +9,9 @@ import ParentChildDetail from "../screens/Parents/ParentChildDetail";
 import ParentChildClasses from "../screens/Parents/ParentChildClasses";
 import ParentChildFee from "../screens/Parents/ParentChildFee";
 
+import { MyAttendance, AttendanceReport } from "../screens/Attendance/AttendanceViews";
+import { MakeupList, MakeupDetail } from "../screens/Attendance/MakeupScreens";
+import { Updates } from "../screens/Attendance/Updates";
 const Stack = createNativeStackNavigator();
 
 const AuthStack = () => {
@@ -22,6 +25,11 @@ const AuthStack = () => {
       <Stack.Screen name="ParentChildTutors" component={ParentChildTutors}/>
       <Stack.Screen name="ParentChildClasses" component={ParentChildClasses}/>
       <Stack.Screen name="ParentChildFee" component={ParentChildFee}/>
+      <Stack.Screen name="MyAttendance" component={MyAttendance} />
+      <Stack.Screen name="AttendanceReport" component={AttendanceReport} />
+      <Stack.Screen name="MakeupList" component={MakeupList} initialParams={{ role: "parent" }} />
+      <Stack.Screen name="MakeupDetail" component={MakeupDetail} />
+      <Stack.Screen name="Updates" component={Updates} initialParams={{ role: "parent" }} />
     </Stack.Navigator>
   );
 };

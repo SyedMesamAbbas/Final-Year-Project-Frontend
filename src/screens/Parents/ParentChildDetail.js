@@ -38,6 +38,7 @@ const timeSlots = [
   "9:00-10:00 pm",
 ];
 
+import { Button } from "../Attendance/ui";
 const ParentChildDetail = ({ navigation, route }) => {
   const { studentId } = route.params;
 
@@ -218,6 +219,14 @@ const ParentChildDetail = ({ navigation, route }) => {
               </View>
             ) : null}
           </View>
+        </View>
+
+        {/* GROUP STUDY ATTENDANCE & MAKE-UP CLASSES */}
+        <View style={{ marginBottom: 12 }}>
+          <Button title="Attendance & Missed Topics"
+            onPress={() => navigation.navigate("MyAttendance", { studentId })} />
+          <Button title="Make-Up Classes" outline
+            onPress={() => navigation.navigate("MakeupList", { studentId })} />
         </View>
 
         {/* SCHEDULE MATRIX CARD */}
